@@ -1,3 +1,29 @@
-from django.shortcuts import render
+"""Endpoint de consulta de Bitácora Forense (solo Administrador General y Perfil Consulta)."""
 
-# Create your views here.
+from rest_framework import generics
+from app_auth.permissions import (
+    ProhibirBorradoFisicoPermission,
+    RBACPorRolPermission,
+    ROL_ADMIN_GENERAL,
+    ROL_CONSULTA,
+)
+from .models import BitacoraAuditoria
+from .serializers import BitacoraAuditoriaSerializer
+
+
+class BitacoraListView(generics.ListAPIView):
+    """GET /api/v1/auditoria/bitacora/ — Lectura inmutable con filtro por entidad o acción."""
+
+    serializer_class = BitacoraAuditoriaSerializer
+    permission_classes = [ProhibirBorradoFisicoPermission, RBACPorRolPermission]
+    roles_permitidos = (ROL_ADMIN_GENERAL, ROL_CONSULTA)
+
+    def get_queryset(self):
+        qs = BitacoraAuditoria.objects.select_related("usuario").all()
+        entidad = self.request.query_params.get("entidad")
+        accion = self.request.query_params.get("accion")
+        if entidad:
+            qs = qs.filter(entidad_afectada__iexact=entidad)
+        if accion:
+            qs = qs.filter(accion__iexact=accion)
+        return qs

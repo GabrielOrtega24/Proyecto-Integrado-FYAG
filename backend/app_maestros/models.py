@@ -1,3 +1,77 @@
-from django.db import models
+"""Modelos ORM maestros mapeados a PostgreSQL 16 (Anexo C: ubicación y representante legal)."""
 
-# Create your models here.
+from decimal import Decimal
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+
+class Categoria(models.Model):
+    id_categoria = models.AutoField(primary_key=True)
+    nombre = models.CharField(max_length=80, unique=True)
+    codigo_prefijo = models.CharField(max_length=10, unique=True)
+    descripcion = models.CharField(max_length=200, blank=True, null=True)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "categorias"
+        managed = getattr(settings, "TESTING", False)
+
+    def __str__(self) -> str:
+        return self.nombre
+
+
+class Articulo(models.Model):
+    id_articulo = models.AutoField(primary_key=True)
+    categoria = models.ForeignKey(
+        Categoria, on_delete=models.RESTRICT, db_column="id_categoria", related_name="articulos"
+    )
+    codigo_sku = models.CharField(max_length=50, unique=True)
+    codigo_barras = models.CharField(max_length=80, unique=True, blank=True, null=True)
+    nombre = models.CharField(max_length=150)
+    descripcion = models.TextField(blank=True, null=True)
+    unidad_medida = models.CharField(max_length=20, default="UN")
+    sector_bodega = models.CharField(max_length=40, default="BODEGA_CENTRAL")
+    ubicacion_bodega = models.CharField(max_length=60)
+    stock_fisico = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    stock_comprometido = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    stock_minimo_critico = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("1.00"))
+    ultimo_costo_compra = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    costo_promedio_pmp = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    precio_lista = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    fecha_ultima_actualizacion_precio = models.DateTimeField(blank=True, null=True)
+    activo = models.BooleanField(default=True)
+    creado_en = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "articulos"
+        managed = getattr(settings, "TESTING", False)
+
+    @property
+    def stock_disponible(self) -> Decimal:
+        return self.stock_fisico - self.stock_comprometido
+
+    def __str__(self) -> str:
+        return f"{self.codigo_sku} - {self.nombre}"
+
+
+class Cliente(models.Model):
+    id_cliente = models.AutoField(primary_key=True)
+    rut = models.CharField(max_length=12, unique=True)
+    razon_social = models.CharField(max_length=150)
+    giro = models.CharField(max_length=120)
+    direccion = models.CharField(max_length=200)
+    region = models.CharField(max_length=80)
+    comuna = models.CharField(max_length=80)
+    ciudad = models.CharField(max_length=80)
+    representante_legal_nombre = models.CharField(max_length=150)
+    representante_legal_rut = models.CharField(max_length=12)
+    activo = models.BooleanField(default=True)
+    creado_en = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "clientes"
+        managed = getattr(settings, "TESTING", False)
+
+    def __str__(self) -> str:
+        return f"{self.razon_social} ({self.rut})"
