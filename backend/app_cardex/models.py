@@ -1,3 +1,59 @@
-from django.db import models
+"""Modelos ORM de Cardex Inmutable y Egresos a Obra con Valorización Dual (RN-01, RN-14)."""
 
-# Create your models here.
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+
+class MovimientoCardex(models.Model):
+    id_movimiento = models.BigAutoField(primary_key=True)
+    articulo = models.ForeignKey(
+        "app_maestros.Articulo", on_delete=models.RESTRICT, db_column="id_articulo", related_name="movimientos"
+    )
+    usuario = models.ForeignKey(
+        "app_auth.Usuario", on_delete=models.RESTRICT, db_column="id_usuario", related_name="movimientos_cardex"
+    )
+    id_documento_compra = models.IntegerField(null=True, blank=True)
+    obra = models.ForeignKey(
+        "app_obras.Obra",
+        on_delete=models.RESTRICT,
+        db_column="id_obra",
+        null=True,
+        blank=True,
+        related_name="movimientos_cardex",
+    )
+    tipo_movimiento = models.CharField(max_length=25)
+    fecha_hora = models.DateTimeField(default=timezone.now)
+    cantidad = models.DecimalField(max_digits=12, decimal_places=2)
+    saldo_stock_resultante = models.DecimalField(max_digits=12, decimal_places=2)
+    costo_pmp_momento = models.DecimalField(max_digits=12, decimal_places=2)
+    precio_lista_momento = models.DecimalField(max_digits=12, decimal_places=2)
+    destino_uso_interno = models.CharField(max_length=120, null=True, blank=True)
+    observaciones = models.TextField(null=True, blank=True)
+
+    class Meta:
+        db_table = "movimientos_cardex"
+        managed = getattr(settings, "TESTING", False)
+        ordering = ["-fecha_hora"]
+
+
+class EgresoObra(models.Model):
+    id_egreso_obra = models.AutoField(primary_key=True)
+    obra = models.ForeignKey(
+        "app_obras.Obra", on_delete=models.RESTRICT, db_column="id_obra", related_name="egresos"
+    )
+    movimiento = models.OneToOneField(
+        MovimientoCardex, on_delete=models.RESTRICT, db_column="id_movimiento", related_name="egreso_obra"
+    )
+    articulo = models.ForeignKey(
+        "app_maestros.Articulo", on_delete=models.RESTRICT, db_column="id_articulo", related_name="egresos_obra"
+    )
+    cantidad_despachada = models.DecimalField(max_digits=12, decimal_places=2)
+    costo_imputado_pmp = models.DecimalField(max_digits=14, decimal_places=2)
+    valor_imputado_lista = models.DecimalField(max_digits=14, decimal_places=2)
+    receptor_nombre = models.CharField(max_length=120, null=True, blank=True)
+    fecha_despacho = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "egresos_obra"
+        managed = getattr(settings, "TESTING", False)
