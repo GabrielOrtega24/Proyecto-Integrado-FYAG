@@ -1,19 +1,31 @@
 """
-Servicio transaccional ACID de despacho a obra con bloqueo pesimista
-`SELECT ... FOR UPDATE` (RN-14, RN-16, RN-17, RN-18) y registro en bitácora inmutable.
+Servicios transaccionales ACID del Cardex Inmutable:
+- Despacho seguro a obra con bloqueo pesimista `SELECT ... FOR UPDATE` (RN-14, RN-16, RN-17, RN-18).
+- Solicitud y autorización de reversas (RN-01, RN-02, RN-03).
+- Movimientos especiales de bodega (MERMA, USO_INTERNO, DEVOLUCION_PROVEEDOR, AJUSTE_INVENTARIO).
 """
 
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Optional
+
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied
 
 from app_auditoria.services import registrar_bitacora_inmutable
-from app_auth.permissions import ROL_SUPERVISOR
+from app_auth.permissions import ROL_ADMIN_GENERAL, ROL_SUPERVISOR
 from app_maestros.models import Articulo
 from app_obras.models import Obra
-from .models import EgresoObra, MovimientoCardex
+from .models import EgresoObra, MovimientoCardex, ReversaCardex
+
+
+TIPOS_MOVIMIENTO_ESPECIAL = (
+    "MERMA",
+    "DEVOLUCION_PROVEEDOR",
+    "USO_INTERNO",
+    "AJUSTE_INVENTARIO",
+)
 
 
 @transaction.atomic
@@ -115,4 +127,316 @@ def ejecutar_despacho_seguro_a_obra(
         ip_origen=ip_origen,
     )
 
+    return movimiento
+
+
+@transaction.atomic
+def solicitar_reversa_cardex(
+    *,
+    usuario,
+    id_movimiento_orig: int,
+    motivo: str,
+    ip_origen: Optional[str] = None,
+) -> ReversaCardex:
+    """
+    Crea una solicitud de reversa pendiente de autorización (RN-02, RN-03).
+    Ningún usuario borra registros; solo se solicita un movimiento compensatorio.
+    """
+    motivo_limpio = (motivo or "").strip()
+    if not motivo_limpio:
+        raise serializers.ValidationError({"motivo": "RN-02: Debe indicar el motivo obligatorio de la reversa."})
+
+    try:
+        movimiento = MovimientoCardex.objects.select_for_update().select_related("articulo").get(
+            pk=id_movimiento_orig
+        )
+    except MovimientoCardex.DoesNotExist as error:
+        raise NotFound("El movimiento original de Cardex no existe.") from error
+
+    if movimiento.tipo_movimiento == "REVERSA":
+        raise serializers.ValidationError(
+            {"id_movimiento_orig": "No se puede solicitar una reversa sobre un movimiento de tipo REVERSA."}
+        )
+
+    if ReversaCardex.objects.filter(
+        movimiento_original=movimiento,
+        estado_reversa__in=("PENDIENTE", "APROBADA"),
+    ).exists():
+        raise serializers.ValidationError(
+            {"id_movimiento_orig": "Este movimiento ya posee una reversa pendiente o aprobada."}
+        )
+
+    reversa = ReversaCardex.objects.create(
+        movimiento_original=movimiento,
+        usuario_solicitante=usuario,
+        motivo_obligatorio=motivo_limpio,
+        estado_reversa="PENDIENTE",
+    )
+
+    registrar_bitacora_inmutable(
+        usuario=usuario,
+        entidad_afectada="reversas_cardex",
+        id_registro_afectado=reversa.pk,
+        accion="SOLICITAR_REVERSA",
+        valor_nuevo={
+            "id_movimiento_orig": movimiento.pk,
+            "sku": movimiento.articulo.codigo_sku,
+            "cantidad": str(movimiento.cantidad),
+            "estado_reversa": "PENDIENTE",
+        },
+        motivo=motivo_limpio,
+        ip_origen=ip_origen,
+    )
+    return reversa
+
+
+@transaction.atomic
+def resolver_reversa_cardex(
+    *,
+    admin_usuario,
+    id_reversa: int,
+    aprobar: bool,
+    observacion: Optional[str] = None,
+    ip_origen: Optional[str] = None,
+) -> ReversaCardex:
+    """
+    Aprueba o rechaza una reversa de Cardex (exclusivo de Administrador General — RN-03).
+    Si se aprueba, genera el movimiento compensatorio y actualiza stock/PMP/obra en ACID.
+    """
+    if getattr(getattr(admin_usuario, "rol", None), "nombre_rol", None) != ROL_ADMIN_GENERAL:
+        raise PermissionDenied("RN-03: Solo el Administrador General puede autorizar o rechazar reversas.")
+
+    try:
+        reversa = ReversaCardex.objects.select_for_update().select_related(
+            "movimiento_original", "movimiento_original__articulo"
+        ).get(pk=id_reversa)
+    except ReversaCardex.DoesNotExist as error:
+        raise NotFound("La solicitud de reversa no existe.") from error
+
+    if reversa.estado_reversa != "PENDIENTE":
+        raise serializers.ValidationError(
+            {"estado_reversa": f"La solicitud ya fue resuelta con estado {reversa.estado_reversa}."}
+        )
+
+    obs_limpia = (observacion or "").strip()
+    ahora = timezone.now()
+
+    if not aprobar:
+        reversa.estado_reversa = "RECHAZADA"
+        reversa.admin_autorizador = admin_usuario
+        reversa.fecha_resolucion = ahora
+        reversa.save(update_fields=["estado_reversa", "admin_autorizador", "fecha_resolucion"])
+
+        registrar_bitacora_inmutable(
+            usuario=admin_usuario,
+            entidad_afectada="reversas_cardex",
+            id_registro_afectado=reversa.pk,
+            accion="RECHAZAR_REVERSA",
+            valor_anterior={"estado_reversa": "PENDIENTE"},
+            valor_nuevo={"estado_reversa": "RECHAZADA", "id_movimiento_orig": reversa.movimiento_original_id},
+            motivo=obs_limpia or reversa.motivo_obligatorio,
+            ip_origen=ip_origen,
+        )
+        return reversa
+
+    mov_orig = MovimientoCardex.objects.select_for_update().get(pk=reversa.movimiento_original_id)
+    articulo = Articulo.objects.select_for_update().get(pk=mov_orig.articulo_id)
+
+    if ReversaCardex.objects.filter(
+        movimiento_original=mov_orig, estado_reversa="APROBADA"
+    ).exclude(pk=reversa.pk).exists():
+        raise serializers.ValidationError("El movimiento original ya cuenta con otra reversa aprobada.")
+
+    cantidad_comp = (-mov_orig.cantidad).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    stock_anterior = articulo.stock_fisico
+    nuevo_stock = (stock_anterior + cantidad_comp).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    if nuevo_stock < Decimal("0.00"):
+        raise serializers.ValidationError(
+            f"RN-17: No es posible revertir porque el stock de {articulo.codigo_sku} quedaría negativo."
+        )
+    if cantidad_comp < Decimal("0.00") and articulo.stock_disponible < abs(cantidad_comp):
+        raise serializers.ValidationError(
+            f"RN-17: Stock disponible insuficiente ({articulo.stock_disponible}) para revertir el ingreso."
+        )
+
+    pmp_anterior = articulo.costo_promedio_pmp
+    nuevo_pmp = pmp_anterior
+    if cantidad_comp > Decimal("0.00") and nuevo_stock > Decimal("0.00"):
+        valor_actual = stock_anterior * pmp_anterior
+        valor_devuelto = cantidad_comp * mov_orig.costo_pmp_momento
+        nuevo_pmp = ((valor_actual + valor_devuelto) / nuevo_stock).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+
+    articulo.stock_fisico = nuevo_stock
+    articulo.costo_promedio_pmp = nuevo_pmp
+    articulo.save(update_fields=["stock_fisico", "costo_promedio_pmp"])
+
+    obra_actualizada = None
+    if mov_orig.obra_id and mov_orig.tipo_movimiento == "EGRESO_OBRA":
+        obra = Obra.objects.select_for_update().get(pk=mov_orig.obra_id)
+        egreso = EgresoObra.objects.filter(movimiento=mov_orig).first()
+        descuento_obra = (
+            egreso.costo_imputado_pmp
+            if egreso is not None
+            else (abs(mov_orig.cantidad) * mov_orig.costo_pmp_momento).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+        )
+        obra.costo_acumulado_real = max(
+            Decimal("0.00"), (obra.costo_acumulado_real - descuento_obra).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        )
+        obra.save(update_fields=["costo_acumulado_real"])
+        obra_actualizada = obra.codigo_obra
+
+    mov_comp = MovimientoCardex.objects.create(
+        articulo=articulo,
+        usuario=admin_usuario,
+        id_documento_compra=mov_orig.id_documento_compra,
+        obra_id=mov_orig.obra_id,
+        tipo_movimiento="REVERSA",
+        cantidad=cantidad_comp,
+        saldo_stock_resultante=nuevo_stock,
+        costo_pmp_momento=nuevo_pmp,
+        precio_lista_momento=mov_orig.precio_lista_momento,
+        observaciones=(
+            f"Reversa #{reversa.pk} de movimiento #{mov_orig.pk}: "
+            f"{obs_limpia or reversa.motivo_obligatorio}"
+        ),
+    )
+
+    reversa.movimiento_compensatorio = mov_comp
+    reversa.admin_autorizador = admin_usuario
+    reversa.estado_reversa = "APROBADA"
+    reversa.fecha_resolucion = ahora
+    reversa.save(
+        update_fields=[
+            "movimiento_compensatorio",
+            "admin_autorizador",
+            "estado_reversa",
+            "fecha_resolucion",
+        ]
+    )
+
+    registrar_bitacora_inmutable(
+        usuario=admin_usuario,
+        entidad_afectada="movimientos_cardex",
+        id_registro_afectado=mov_comp.pk,
+        accion="REVERSA_AUTORIZADA",
+        valor_anterior={
+            "id_movimiento_orig": mov_orig.pk,
+            "stock_fisico": str(stock_anterior),
+            "costo_promedio_pmp": str(pmp_anterior),
+        },
+        valor_nuevo={
+            "id_reversa": reversa.pk,
+            "id_movimiento_comp": mov_comp.pk,
+            "stock_fisico": str(nuevo_stock),
+            "costo_promedio_pmp": str(nuevo_pmp),
+            "obra": obra_actualizada,
+        },
+        motivo=obs_limpia or reversa.motivo_obligatorio,
+        ip_origen=ip_origen,
+    )
+    return reversa
+
+
+@transaction.atomic
+def registrar_movimiento_bodega_especial(
+    *,
+    usuario,
+    id_articulo: int,
+    tipo_movimiento: str,
+    cantidad: Decimal,
+    motivo: str,
+    destino_uso_interno: Optional[str] = None,
+    id_obra: Optional[int] = None,
+    ip_origen: Optional[str] = None,
+) -> MovimientoCardex:
+    """
+    Registra movimientos operativos de bodega distintos al despacho directo:
+    `MERMA`, `DEVOLUCION_PROVEEDOR`, `USO_INTERNO` (salidas) y `AJUSTE_INVENTARIO` (con signo).
+    """
+    if tipo_movimiento not in TIPOS_MOVIMIENTO_ESPECIAL:
+        raise serializers.ValidationError({"tipo_movimiento": "Tipo de movimiento especial no permitido."})
+
+    motivo_limpio = (motivo or "").strip()
+    if not motivo_limpio:
+        raise serializers.ValidationError({"motivo": "Debe registrar un motivo para este movimiento."})
+
+    destino_limpio = (destino_uso_interno or "").strip() or None
+    if tipo_movimiento == "USO_INTERNO" and not destino_limpio:
+        raise serializers.ValidationError(
+            {"destino_uso_interno": "Debe indicar el destino o responsable para movimientos de USO_INTERNO."}
+        )
+
+    try:
+        cantidad = Decimal(str(cantidad)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    except InvalidOperation as error:
+        raise serializers.ValidationError({"cantidad": "La cantidad debe ser un número válido."}) from error
+
+    if not cantidad.is_finite() or cantidad == Decimal("0.00"):
+        raise serializers.ValidationError({"cantidad": "La cantidad debe ser distinta de cero."})
+
+    if tipo_movimiento != "AJUSTE_INVENTARIO" and cantidad < Decimal("0.00"):
+        raise serializers.ValidationError(
+            {"cantidad": f"Para {tipo_movimiento}, ingrese la cantidad positiva a rebajar."}
+        )
+
+    try:
+        articulo = Articulo.objects.select_for_update().get(pk=id_articulo, activo=True)
+    except Articulo.DoesNotExist as error:
+        raise NotFound("Artículo inexistente o inactivo.") from error
+
+    obra = None
+    if id_obra is not None:
+        try:
+            obra = Obra.objects.get(pk=id_obra)
+        except Obra.DoesNotExist as error:
+            raise NotFound("La obra referenciada no existe.") from error
+
+    delta = cantidad if tipo_movimiento == "AJUSTE_INVENTARIO" else -cantidad
+    stock_anterior = articulo.stock_fisico
+    nuevo_stock = (stock_anterior + delta).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    if nuevo_stock < Decimal("0.00"):
+        raise serializers.ValidationError(
+            f"RN-17: Stock insuficiente para {articulo.codigo_sku}. Actual: {stock_anterior}."
+        )
+    if delta < Decimal("0.00") and articulo.stock_disponible < abs(delta):
+        raise serializers.ValidationError(
+            f"RN-17: Stock disponible insuficiente ({articulo.stock_disponible}) para {articulo.codigo_sku}."
+        )
+
+    articulo.stock_fisico = nuevo_stock
+    articulo.save(update_fields=["stock_fisico"])
+
+    movimiento = MovimientoCardex.objects.create(
+        articulo=articulo,
+        usuario=usuario,
+        obra=obra,
+        tipo_movimiento=tipo_movimiento,
+        cantidad=delta,
+        saldo_stock_resultante=nuevo_stock,
+        costo_pmp_momento=articulo.costo_promedio_pmp,
+        precio_lista_momento=articulo.precio_lista,
+        destino_uso_interno=destino_limpio,
+        observaciones=motivo_limpio,
+    )
+
+    registrar_bitacora_inmutable(
+        usuario=usuario,
+        entidad_afectada="movimientos_cardex",
+        id_registro_afectado=movimiento.pk,
+        accion=tipo_movimiento,
+        valor_anterior={"stock_fisico": str(stock_anterior)},
+        valor_nuevo={
+            "stock_fisico": str(nuevo_stock),
+            "cantidad": str(delta),
+            "sku": articulo.codigo_sku,
+        },
+        motivo=motivo_limpio,
+        ip_origen=ip_origen,
+    )
     return movimiento
