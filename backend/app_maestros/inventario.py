@@ -1,0 +1,52 @@
+from decimal import Decimal
+
+from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
+
+from .models import Articulo, Categoria
+
+
+class ArticuloInventarioSerializer(serializers.ModelSerializer):
+    id = serializers.CharField(source="id_articulo", read_only=True)
+    sku = serializers.CharField(
+        source="codigo_sku",
+        max_length=50,
+        validators=[UniqueValidator(queryset=Articulo.objects.all())],
+    )
+    name = serializers.CharField(source="nombre", max_length=150)
+    category = serializers.CharField(source="categoria.nombre", read_only=True)
+    categoryId = serializers.PrimaryKeyRelatedField(
+        source="categoria", queryset=Categoria.objects.filter(activo=True), write_only=True
+    )
+    stock = serializers.DecimalField(
+        source="stock_fisico", max_digits=12, decimal_places=2,
+        coerce_to_string=False, read_only=True,
+    )
+    minimumStock = serializers.DecimalField(
+        source="stock_minimo_critico", max_digits=12, decimal_places=2,
+        coerce_to_string=False, min_value=Decimal("0"),
+    )
+    unit = serializers.CharField(source="unidad_medida", max_length=20)
+    location = serializers.CharField(source="ubicacion_bodega", max_length=60)
+    image = serializers.FileField(write_only=True, required=False)
+
+    class Meta:
+        model = Articulo
+        fields = [
+            "id", "sku", "name", "category", "categoryId", "stock",
+            "minimumStock", "unit", "location", "image",
+        ]
+
+    def validate_image(self, value):
+        raise serializers.ValidationError(
+            "El catálogo todavía no admite almacenar imágenes de artículos."
+        )
+
+
+class CategoriaInventarioSerializer(serializers.ModelSerializer):
+    id = serializers.CharField(source="id_categoria")
+    name = serializers.CharField(source="nombre")
+
+    class Meta:
+        model = Categoria
+        fields = ["id", "name"]

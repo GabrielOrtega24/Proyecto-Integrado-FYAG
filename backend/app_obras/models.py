@@ -58,3 +58,17 @@ class Obra(models.Model):
 
     def __str__(self) -> str:
         return f"{self.codigo_obra} - {self.nombre_proyecto}"
+
+
+class HistorialEstadoObra(models.Model):
+    id_historial_estado = models.AutoField(primary_key=True)
+    obra = models.ForeignKey(Obra, on_delete=models.RESTRICT, db_column="id_obra")
+    usuario = models.ForeignKey("app_auth.Usuario", on_delete=models.RESTRICT, db_column="id_usuario")
+    estado_anterior = models.CharField(max_length=20, choices=Obra.ESTADOS_OBRA, null=True, blank=True)
+    estado_nuevo = models.CharField(max_length=20, choices=Obra.ESTADOS_OBRA)
+    justificacion_cambio = models.TextField()
+    fecha_transicion = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "historial_estados_obra"
+        managed = getattr(settings, "TESTING", False)
