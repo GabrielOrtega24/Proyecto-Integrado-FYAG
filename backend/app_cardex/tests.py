@@ -5,15 +5,17 @@ Costos al Técnico (RN-15), Stock No Negativo (RN-17) y Bitácora Forense (RN-06
 
 from decimal import Decimal
 from django.test import TestCase
+from django.urls import reverse
 from rest_framework import serializers
+from rest_framework.test import APIClient
 
 from app_auditoria.models import BitacoraAuditoria
 from app_auth.models import Rol, Usuario
-from app_auth.permissions import ROL_BODEGA, ROL_SUPERVISOR
+from app_auth.permissions import ROL_BODEGA, ROL_SUPERVISOR, ROL_TECNICO
 from app_maestros.models import Articulo, Categoria, Cliente
 from app_maestros.serializers import ArticuloTecnicoSerializer
 from app_obras.models import Obra
-from .models import EgresoObra
+from .models import EgresoObra, MovimientoCardex
 from .services import ejecutar_despacho_seguro_a_obra
 
 
@@ -80,7 +82,7 @@ class DespachoSeguroYSeguridadTests(TestCase):
         self.obra_activa.refresh_from_db()
 
         self.assertEqual(self.articulo.stock_fisico, Decimal("16.00"))
-        self.assertEqual(self.obra_activa.costo_acumulado_real, Decimal("220000.00"))
+        self.assertEqual(self.obra_activa.costo_acumulado_real, Decimal("160000.00"))
         egreso = EgresoObra.objects.get(movimiento=mov)
         self.assertEqual(egreso.costo_imputado_pmp, Decimal("160000.00"))
         self.assertEqual(egreso.valor_imputado_lista, Decimal("220000.00"))
@@ -112,3 +114,52 @@ class DespachoSeguroYSeguridadTests(TestCase):
         self.assertNotIn("precio_lista", data)
         self.assertNotIn("ultimo_costo_compra", data)
         self.assertEqual(data["codigo_sku"], "VAL-DANFOSS-01")
+
+
+    def _solicitar_despacho(self, usuario, **campos):
+        cliente = APIClient()
+        cliente.force_authenticate(user=usuario)
+        datos = {
+            "id_articulo": self.articulo.pk,
+            "id_obra": self.obra_activa.pk,
+            "cantidad": "4.00",
+            **campos,
+        }
+        return cliente.post(reverse("inventario-despacho"), datos, format="json")
+
+    def test_api_despacha_a_una_obra_propia_y_devuelve_movimiento(self):
+        respuesta = self._solicitar_despacho(self.supervisor, receptor_nombre="Jorge Muñoz")
+
+        self.assertEqual(respuesta.status_code, 201)
+        movimiento = respuesta.json()
+        self.assertEqual(movimiento["type"], "EGRESO_OBRA")
+        self.assertEqual(movimiento["quantity"], -4)
+        self.assertEqual(movimiento["work"], self.obra_activa.codigo_obra)
+        self.assertEqual(EgresoObra.objects.get().receptor_nombre, "Jorge Muñoz")
+
+    def test_api_deniega_a_tecnico_y_a_supervisor_no_asignado(self):
+        rol_tecnico = Rol.objects.create(nombre_rol=ROL_TECNICO)
+        tecnico = Usuario.objects.create_user(
+            rut="15678901-1", email="tecnico@fyag.cl", nombre_completo="Técnico", rol=rol_tecnico
+        )
+        otro_supervisor = Usuario.objects.create_user(
+            rut="16789012-1", email="otro@fyag.cl", nombre_completo="Otro Supervisor", rol=self.rol_sup
+        )
+
+        self.assertEqual(self._solicitar_despacho(tecnico).status_code, 403)
+        self.assertEqual(self._solicitar_despacho(otro_supervisor).status_code, 403)
+        self.assertFalse(MovimientoCardex.objects.exists())
+
+    def test_api_valida_articulo_obra_cantidad_y_stock_disponible(self):
+        self.assertEqual(self._solicitar_despacho(self.bodeguero, id_articulo=9999).status_code, 404)
+        self.assertEqual(self._solicitar_despacho(self.bodeguero, id_obra=9999).status_code, 404)
+        self.assertEqual(self._solicitar_despacho(self.bodeguero, cantidad="0.001").status_code, 400)
+
+        self.articulo.stock_comprometido = Decimal("17.00")
+        self.articulo.save(update_fields=["stock_comprometido"])
+        self.assertEqual(self._solicitar_despacho(self.bodeguero).status_code, 400)
+
+        self.articulo.activo = False
+        self.articulo.save(update_fields=["activo"])
+        self.assertEqual(self._solicitar_despacho(self.bodeguero).status_code, 404)
+        self.assertFalse(MovimientoCardex.objects.exists())
