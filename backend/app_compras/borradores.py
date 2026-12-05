@@ -1,0 +1,143 @@
+from decimal import Decimal, ROUND_HALF_UP
+
+from django.db import connection, transaction
+
+from .descuentos import calcular_neto_compra, calcular_subtotal_linea
+
+
+PESOS = Decimal("0.01")
+LIMITE_IMPORTE = Decimal("999999999999.99")
+LIMITE_COSTO = Decimal("9999999999.99")
+IVA_FACTURA_AFECTA = Decimal("0.19")
+
+
+def _pesos_decimales(importe):
+    return importe.quantize(PESOS, rounding=ROUND_HALF_UP)
+
+
+# Valora una factura afecta y distribuye los descuentos del documento entre sus líneas.
+def calcular_factura(datos):
+    lineas = []
+    subtotal = Decimal("0")
+    neto = Decimal("0")
+    for linea in datos["lineas"]:
+        descuentos = (linea["desc_1_pct"], linea["desc_2_pct"], linea["desc_3_pct"])
+        subtotal_linea = _pesos_decimales(
+            calcular_subtotal_linea(
+                linea["cantidad"], linea["precio_unitario_lista"], descuentos
+            )
+        )
+        subtotal += subtotal_linea
+        neto_acumulado = _pesos_decimales(
+            calcular_neto_compra(
+                (subtotal,),
+                descuento_general_pct=datos["descuento_general_pct"],
+                descuento_pronto_pago_pct=datos["desc_pronto_pago_pct"],
+            )
+        )
+        costo_unitario = _pesos_decimales((neto_acumulado - neto) / linea["cantidad"])
+        if costo_unitario > LIMITE_COSTO:
+            raise ValueError("El costo unitario excede la precisión admitida.")
+        neto = neto_acumulado
+        lineas.append({
+            **linea,
+            "subtotal_linea": subtotal_linea,
+            "costo_unitario_tasado": costo_unitario,
+        })
+
+    iva = _pesos_decimales(neto * IVA_FACTURA_AFECTA)
+    total = neto + iva
+    if subtotal > LIMITE_IMPORTE or total > LIMITE_IMPORTE:
+        raise ValueError("El importe de la factura excede el máximo admitido.")
+
+    return {
+        **datos,
+        "lineas": lineas,
+        "subtotal_neto": subtotal,
+        "monto_neto_final": neto,
+        "monto_iva_total": iva,
+        "monto_total": total,
+    }
+
+
+# Comprueba que el esquema delega el historial de precios a la confirmación.
+def confirmacion_habilitada():
+    with connection.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM pg_attribute
+                WHERE attrelid = 'historial_precios_compra'::regclass
+                  AND attname = 'provisional' AND NOT attisdropped
+            ) AND NOT EXISTS (
+                SELECT 1 FROM pg_trigger
+                WHERE tgrelid = 'lineas_compra'::regclass
+                  AND tgname = 'trg_registrar_historial_precio'
+                  AND tgenabled <> 'D'
+            )
+            """
+        )
+        return cursor.fetchone()[0]
+
+
+# Guarda la factura y sus líneas en borrador, usando los totales calculados.
+@transaction.atomic
+def guardar_factura(datos, id_usuario):
+    ids = {linea["id_articulo"] for linea in datos["lineas"]}
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT razon_social FROM proveedores WHERE id_proveedor = %s AND activo",
+            (datos["id_proveedor"],),
+        )
+        proveedor = cursor.fetchone()
+        if proveedor is None:
+            raise ValueError("El proveedor debe existir y estar activo.")
+
+        cursor.execute(
+            "SELECT id_articulo FROM articulos WHERE id_articulo = ANY(%s) AND activo",
+            (sorted(ids),),
+        )
+        if {fila[0] for fila in cursor.fetchall()} != ids:
+            raise ValueError("Todos los artículos deben existir y estar activos.")
+
+        cursor.execute(
+            """
+            INSERT INTO documentos_compra (
+                id_proveedor, id_usuario_creador, tipo_doc, folio_documento,
+                fecha_emision, fecha_vencimiento, subtotal_neto, descuento_general_pct,
+                desc_pronto_pago_pct, monto_neto_final, monto_iva_total, monto_total
+            ) VALUES (%s, %s, 'FACTURA', %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id_documento_compra
+            """,
+            (
+                datos["id_proveedor"], id_usuario, datos["folio_documento"],
+                datos["fecha_emision"], datos.get("fecha_vencimiento"),
+                datos["subtotal_neto"], datos["descuento_general_pct"],
+                datos["desc_pronto_pago_pct"], datos["monto_neto_final"],
+                datos["monto_iva_total"], datos["monto_total"],
+            ),
+        )
+        id_documento = cursor.fetchone()[0]
+        cursor.executemany(
+            """
+            INSERT INTO lineas_compra (
+                id_documento_compra, id_articulo, cantidad, precio_unitario_lista,
+                desc_1_pct, desc_2_pct, desc_3_pct, costo_unitario_tasado, subtotal_linea
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            [
+                (
+                    id_documento, linea["id_articulo"], linea["cantidad"],
+                    linea["precio_unitario_lista"], linea["desc_1_pct"],
+                    linea["desc_2_pct"], linea["desc_3_pct"],
+                    linea["costo_unitario_tasado"], linea["subtotal_linea"],
+                )
+                for linea in datos["lineas"]
+            ],
+        )
+    return {
+        **datos,
+        "id_documento_compra": id_documento,
+        "proveedor": proveedor[0],
+        "estado_documento": "BORRADOR",
+    }
