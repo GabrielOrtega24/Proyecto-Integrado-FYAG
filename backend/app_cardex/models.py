@@ -1,4 +1,4 @@
-"""Modelos ORM de Cardex Inmutable y Egresos a Obra con Valorización Dual (RN-01, RN-14)."""
+"""Modelos ORM de Cardex Inmutable, Reversas Autorizadas y Egresos a Obra (RN-01 a RN-03, RN-14)."""
 
 from django.conf import settings
 from django.db import models
@@ -6,6 +6,17 @@ from django.utils import timezone
 
 
 class MovimientoCardex(models.Model):
+    TIPOS_MOVIMIENTO = [
+        ("INGRESO", "Ingreso por compra"),
+        ("EGRESO_OBRA", "Egreso a obra"),
+        ("REVERSA", "Reversa autorizada"),
+        ("MERMA", "Merma justificada"),
+        ("DEVOLUCION_PROVEEDOR", "Devolución a proveedor"),
+        ("USO_INTERNO", "Uso interno"),
+        ("CAMBIO_OBRA", "Cambio de obra"),
+        ("AJUSTE_INVENTARIO", "Ajuste de inventario"),
+    ]
+
     id_movimiento = models.BigAutoField(primary_key=True)
     articulo = models.ForeignKey(
         "app_maestros.Articulo", on_delete=models.RESTRICT, db_column="id_articulo", related_name="movimientos"
@@ -22,7 +33,7 @@ class MovimientoCardex(models.Model):
         blank=True,
         related_name="movimientos_cardex",
     )
-    tipo_movimiento = models.CharField(max_length=25)
+    tipo_movimiento = models.CharField(max_length=25, choices=TIPOS_MOVIMIENTO)
     fecha_hora = models.DateTimeField(default=timezone.now)
     cantidad = models.DecimalField(max_digits=12, decimal_places=2)
     saldo_stock_resultante = models.DecimalField(max_digits=12, decimal_places=2)
@@ -35,6 +46,53 @@ class MovimientoCardex(models.Model):
         db_table = "movimientos_cardex"
         managed = getattr(settings, "TESTING", False)
         ordering = ["-fecha_hora"]
+
+
+class ReversaCardex(models.Model):
+    ESTADOS_REVERSA = [
+        ("PENDIENTE", "Pendiente"),
+        ("APROBADA", "Aprobada"),
+        ("RECHAZADA", "Rechazada"),
+    ]
+
+    id_reversa = models.AutoField(primary_key=True)
+    movimiento_original = models.ForeignKey(
+        MovimientoCardex,
+        on_delete=models.RESTRICT,
+        db_column="id_movimiento_orig",
+        related_name="reversas_solicitadas",
+    )
+    movimiento_compensatorio = models.OneToOneField(
+        MovimientoCardex,
+        on_delete=models.RESTRICT,
+        db_column="id_movimiento_comp",
+        null=True,
+        blank=True,
+        related_name="reversa_generada",
+    )
+    usuario_solicitante = models.ForeignKey(
+        "app_auth.Usuario",
+        on_delete=models.RESTRICT,
+        db_column="id_usuario_solicitante",
+        related_name="reversas_solicitadas",
+    )
+    admin_autorizador = models.ForeignKey(
+        "app_auth.Usuario",
+        on_delete=models.RESTRICT,
+        db_column="id_admin_autorizador",
+        null=True,
+        blank=True,
+        related_name="reversas_autorizadas",
+    )
+    motivo_obligatorio = models.TextField()
+    estado_reversa = models.CharField(max_length=20, choices=ESTADOS_REVERSA, default="PENDIENTE")
+    fecha_solicitud = models.DateTimeField(default=timezone.now)
+    fecha_resolucion = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "reversas_cardex"
+        managed = getattr(settings, "TESTING", False)
+        ordering = ["-fecha_solicitud", "-id_reversa"]
 
 
 class EgresoObra(models.Model):

@@ -5,13 +5,24 @@ from rest_framework.validators import UniqueValidator
 
 from app_auth.models import Usuario
 from app_auth.permissions import ROL_BODEGA, ROL_SUPERVISOR, ROL_TECNICO
+from app_cardex.models import EgresoObra
 from app_maestros.models import Cliente
 
-from .models import Obra
+from .models import HistorialEstadoObra, Obra
+from .services import (
+    calcular_resumen_financiero_obra,
+    calcular_semaforo_presupuesto,
+    obra_tiene_hoja_firmada,
+    validar_requisitos_cierre_obra,
+)
 
 
 def usuarios_activos_por_rol(nombre_rol):
     return Usuario.objects.filter(activo=True, rol__activo=True, rol__nombre_rol=nombre_rol)
+
+
+def _es_bodega(request) -> bool:
+    return bool(request and getattr(getattr(request.user, "rol", None), "nombre_rol", None) == ROL_BODEGA)
 
 
 class ObraDesktopSerializer(serializers.ModelSerializer):
@@ -19,23 +30,109 @@ class ObraDesktopSerializer(serializers.ModelSerializer):
     code = serializers.CharField(source="codigo_obra")
     name = serializers.CharField(source="nombre_proyecto")
     client = serializers.CharField(source="cliente.razon_social")
+    serviceType = serializers.CharField(source="tipo_servicio")
+    location = serializers.CharField(source="ubicacion_planta")
     status = serializers.CharField(source="estado_actual")
     progress = serializers.SerializerMethodField()
     assignedTo = serializers.CharField(source="tecnico_responsable.nombre_completo", default="")
+    supervisor = serializers.CharField(source="supervisor.nombre_completo", default="")
+    manHours = serializers.DecimalField(
+        source="horas_hombre_totales", max_digits=8, decimal_places=2, coerce_to_string=False
+    )
     budget = serializers.SerializerMethodField()
+    actualCost = serializers.SerializerMethodField()
+    budgetConsumedPct = serializers.SerializerMethodField()
+    budgetSemaphore = serializers.SerializerMethodField()
 
     class Meta:
         model = Obra
-        fields = ["id", "code", "name", "client", "status", "progress", "assignedTo", "budget"]
+        fields = [
+            "id",
+            "code",
+            "name",
+            "client",
+            "serviceType",
+            "location",
+            "status",
+            "progress",
+            "assignedTo",
+            "supervisor",
+            "manHours",
+            "budget",
+            "actualCost",
+            "budgetConsumedPct",
+            "budgetSemaphore",
+        ]
 
     def get_budget(self, obra):
-        if self.context["request"].user.rol.nombre_rol == ROL_BODEGA:
+        if _es_bodega(self.context.get("request")):
             return None
         return obra.presupuesto_asignado
+
+    def get_actualCost(self, obra):
+        if _es_bodega(self.context.get("request")):
+            return None
+        return obra.costo_acumulado_real
+
+    def get_budgetConsumedPct(self, obra):
+        if _es_bodega(self.context.get("request")):
+            return None
+        pct, _ = calcular_semaforo_presupuesto(obra.presupuesto_asignado, obra.costo_acumulado_real)
+        return pct
+
+    def get_budgetSemaphore(self, obra):
+        if _es_bodega(self.context.get("request")):
+            return None
+        _, semaforo = calcular_semaforo_presupuesto(obra.presupuesto_asignado, obra.costo_acumulado_real)
+        return semaforo
 
     def get_progress(self, obra):
         # La ficha de obra no almacena un porcentaje de avance.
         return None
+
+
+class ObraDetalleSerializer(ObraDesktopSerializer):
+    """Ficha extendida de obra con indicador de requisitos de cierre (RN-07) y margen."""
+
+    clientId = serializers.IntegerField(source="cliente_id", read_only=True)
+    supervisorId = serializers.IntegerField(source="supervisor_id", read_only=True)
+    technicianId = serializers.IntegerField(source="tecnico_responsable_id", read_only=True, allow_null=True)
+    createdAt = serializers.DateField(source="fecha_creacion", read_only=True)
+    listMaterialValue = serializers.SerializerMethodField()
+    estimatedMargin = serializers.SerializerMethodField()
+    closureChecklist = serializers.SerializerMethodField()
+
+    class Meta(ObraDesktopSerializer.Meta):
+        fields = ObraDesktopSerializer.Meta.fields + [
+            "clientId",
+            "supervisorId",
+            "technicianId",
+            "createdAt",
+            "listMaterialValue",
+            "estimatedMargin",
+            "closureChecklist",
+        ]
+
+    def get_listMaterialValue(self, obra):
+        if _es_bodega(self.context.get("request")):
+            return None
+        return calcular_resumen_financiero_obra(obra)["valor_lista_materiales"]
+
+    def get_estimatedMargin(self, obra):
+        if _es_bodega(self.context.get("request")):
+            return None
+        return calcular_resumen_financiero_obra(obra)["margen_estimado"]
+
+    def get_closureChecklist(self, obra):
+        faltantes = validar_requisitos_cierre_obra(obra)
+        return {
+            "hasTechnician": obra.tecnico_responsable_id is not None,
+            "hasManHours": obra.horas_hombre_totales > Decimal("0.00"),
+            "hasCosts": obra.costo_acumulado_real > Decimal("0.00"),
+            "hasSignedSheet": obra_tiene_hoja_firmada(obra.id_obra),
+            "readyToFinalize": len(faltantes) == 0,
+            "missingRequirements": faltantes,
+        }
 
 
 class ObraCreacionSerializer(serializers.ModelSerializer):
@@ -86,3 +183,90 @@ class ObraCreacionSerializer(serializers.ModelSerializer):
         if "status" in self.initial_data:
             raise serializers.ValidationError({"status": "Una obra nueva siempre comienza en proceso."})
         return attrs
+
+
+class ObraActualizacionSerializer(serializers.ModelSerializer):
+    """Edición parcial controlada para obras abiertas (RN-10)."""
+
+    name = serializers.CharField(source="nombre_proyecto", max_length=150, required=False)
+    location = serializers.CharField(source="ubicacion_planta", max_length=200, required=False)
+    serviceType = serializers.ChoiceField(source="tipo_servicio", choices=Obra.TIPOS_SERVICIO, required=False)
+    supervisorId = serializers.PrimaryKeyRelatedField(
+        source="supervisor", queryset=usuarios_activos_por_rol(ROL_SUPERVISOR), required=False
+    )
+    technicianId = serializers.PrimaryKeyRelatedField(
+        source="tecnico_responsable",
+        queryset=usuarios_activos_por_rol(ROL_TECNICO),
+        required=False,
+        allow_null=True,
+    )
+    manHours = serializers.DecimalField(
+        source="horas_hombre_totales",
+        max_digits=8,
+        decimal_places=2,
+        min_value=Decimal("0"),
+        required=False,
+    )
+    budget = serializers.DecimalField(
+        source="presupuesto_asignado",
+        max_digits=14,
+        decimal_places=2,
+        min_value=Decimal("0"),
+        required=False,
+    )
+
+    class Meta:
+        model = Obra
+        fields = ["name", "location", "serviceType", "supervisorId", "technicianId", "manHours", "budget"]
+
+    def validate(self, attrs):
+        if "status" in self.initial_data or "estado_actual" in self.initial_data:
+            raise serializers.ValidationError(
+                {"status": "Use el endpoint /status/ para cambiar el estado de la obra (RN-08)."}
+            )
+        return attrs
+
+
+class CambioEstadoObraSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=Obra.ESTADOS_OBRA)
+    reason = serializers.CharField(max_length=1000, trim_whitespace=True)
+
+
+class HistorialEstadoObraSerializer(serializers.ModelSerializer):
+    id = serializers.IntegerField(source="id_historial_estado")
+    previousStatus = serializers.CharField(source="estado_anterior", allow_null=True)
+    newStatus = serializers.CharField(source="estado_nuevo")
+    reason = serializers.CharField(source="justificacion_cambio")
+    changedBy = serializers.CharField(source="usuario.nombre_completo")
+    changedAt = serializers.DateTimeField(source="fecha_transicion")
+
+    class Meta:
+        model = HistorialEstadoObra
+        fields = ["id", "previousStatus", "newStatus", "reason", "changedBy", "changedAt"]
+
+
+class EgresoObraResumenSerializer(serializers.ModelSerializer):
+    id = serializers.IntegerField(source="id_egreso_obra")
+    sku = serializers.CharField(source="articulo.codigo_sku")
+    itemName = serializers.CharField(source="articulo.nombre")
+    quantity = serializers.DecimalField(
+        source="cantidad_despachada", max_digits=12, decimal_places=2, coerce_to_string=False
+    )
+    pmpCost = serializers.SerializerMethodField()
+    listValue = serializers.SerializerMethodField()
+    receiver = serializers.CharField(source="receptor_nombre", allow_null=True)
+    dispatchedAt = serializers.DateTimeField(source="fecha_despacho")
+
+    class Meta:
+        model = EgresoObra
+        fields = ["id", "sku", "itemName", "quantity", "pmpCost", "listValue", "receiver", "dispatchedAt"]
+
+    def get_pmpCost(self, egreso):
+        if _es_bodega(self.context.get("request")):
+            return None
+        return egreso.costo_imputado_pmp
+
+    def get_listValue(self, egreso):
+        if _es_bodega(self.context.get("request")):
+            return None
+        return egreso.valor_imputado_lista
