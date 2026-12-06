@@ -27,6 +27,7 @@ from app_cardex.services import ejecutar_despacho_seguro_a_obra
 from app_maestros.models import Articulo, Categoria, Cliente
 
 from .models import HistorialEstadoObra, Obra
+from .services import _obras_con_bloqueo_pesimista
 
 
 class MaquinaEstadosObraTests(TestCase):
@@ -248,3 +249,18 @@ class MaquinaEstadosObraTests(TestCase):
             200,
         )
         self.assertEqual(EgresoObra.objects.filter(obra=self.obra).count(), 0)
+
+
+class BloqueoPesimistaObraTests(TestCase):
+    """
+    Regresión del fallo PostgreSQL al editar o cambiar estado de una obra con
+    técnico responsable nulo: `tecnico_responsable` es nullable, así que
+    `select_related` produce un LEFT OUTER JOIN y un `FOR UPDATE` global falla
+    con "FOR UPDATE cannot be applied to the nullable side of an outer join".
+    El bloqueo debe limitarse a la fila de `obras`.
+    """
+
+    def test_for_update_se_limita_a_la_fila_de_obra(self):
+        qs = _obras_con_bloqueo_pesimista()
+        self.assertTrue(qs.query.select_for_update)
+        self.assertEqual(qs.query.select_for_update_of, ("self",))

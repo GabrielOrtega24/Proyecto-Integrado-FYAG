@@ -32,6 +32,21 @@ TRANSICIONES_PERMITIDAS = {
 }
 
 
+def _obras_con_bloqueo_pesimista():
+    """
+    Queryset de obras con `SELECT ... FOR UPDATE` limitado a la fila de `obras`.
+
+    `tecnico_responsable` es nullable, por lo que `select_related` genera un
+    LEFT OUTER JOIN. En PostgreSQL, un `FOR UPDATE` sin `of` también intenta
+    bloquear el lado nullable de ese join y la consulta falla con:
+    "FOR UPDATE cannot be applied to the nullable side of an outer join".
+    `of=("self",)` restringe el bloqueo exclusivamente a la tabla `obras`.
+    """
+    return Obra.objects.select_for_update(of=("self",)).select_related(
+        "cliente", "tecnico_responsable"
+    )
+
+
 def calcular_semaforo_presupuesto(
     presupuesto_asignado: Decimal, costo_acumulado_real: Decimal
 ) -> tuple[Optional[Decimal], str]:
@@ -189,7 +204,7 @@ def cambiar_estado_obra(
         raise serializers.ValidationError({"motivo": "Debe registrar un motivo para el cambio de estado."})
 
     try:
-        obra = Obra.objects.select_for_update().select_related("cliente", "tecnico_responsable").get(pk=id_obra)
+        obra = _obras_con_bloqueo_pesimista().get(pk=id_obra)
     except Obra.DoesNotExist as error:
         raise NotFound("La obra solicitada no existe.") from error
 
@@ -286,7 +301,7 @@ def actualizar_obra_segura(
     horas-hombre o presupuesto). Bloquea modificaciones si la obra está cerrada (RN-10).
     """
     try:
-        obra = Obra.objects.select_for_update().select_related("cliente", "tecnico_responsable").get(pk=id_obra)
+        obra = _obras_con_bloqueo_pesimista().get(pk=id_obra)
     except Obra.DoesNotExist as error:
         raise NotFound("La obra solicitada no existe.") from error
 
