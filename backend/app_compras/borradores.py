@@ -8,15 +8,16 @@ from .descuentos import calcular_neto_compra, calcular_subtotal_linea
 PESOS = Decimal("0.01")
 LIMITE_IMPORTE = Decimal("999999999999.99")
 LIMITE_COSTO = Decimal("9999999999.99")
-IVA_FACTURA_AFECTA = Decimal("0.19")
+IVA_COMPRA_AFECTA = Decimal("0.19")
+TIPOS_COMPRA_AFECTA = ("FACTURA", "BOLETA")
 
 
 def _pesos_decimales(importe):
     return importe.quantize(PESOS, rounding=ROUND_HALF_UP)
 
 
-# Valora una factura afecta y distribuye los descuentos del documento entre sus líneas.
-def calcular_factura(datos):
+# Valora una compra afecta y distribuye los descuentos del documento entre sus líneas.
+def calcular_compra_afecta(datos):
     lineas = []
     subtotal = Decimal("0")
     neto = Decimal("0")
@@ -45,10 +46,10 @@ def calcular_factura(datos):
             "costo_unitario_tasado": costo_unitario,
         })
 
-    iva = _pesos_decimales(neto * IVA_FACTURA_AFECTA)
+    iva = _pesos_decimales(neto * IVA_COMPRA_AFECTA)
     total = neto + iva
     if subtotal > LIMITE_IMPORTE or total > LIMITE_IMPORTE:
-        raise ValueError("El importe de la factura excede el máximo admitido.")
+        raise ValueError("El importe del documento excede el máximo admitido.")
 
     return {
         **datos,
@@ -80,9 +81,9 @@ def confirmacion_habilitada():
         return cursor.fetchone()[0]
 
 
-# Guarda la factura y sus líneas en borrador, usando los totales calculados.
+# Guarda la compra y sus líneas en borrador, usando los totales calculados.
 @transaction.atomic
-def guardar_factura(datos, id_usuario):
+def guardar_compra(datos, id_usuario):
     ids = {linea["id_articulo"] for linea in datos["lineas"]}
     with connection.cursor() as cursor:
         cursor.execute(
@@ -106,11 +107,11 @@ def guardar_factura(datos, id_usuario):
                 id_proveedor, id_usuario_creador, tipo_doc, folio_documento,
                 fecha_emision, fecha_vencimiento, subtotal_neto, descuento_general_pct,
                 desc_pronto_pago_pct, monto_neto_final, monto_iva_total, monto_total
-            ) VALUES (%s, %s, 'FACTURA', %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id_documento_compra
             """,
             (
-                datos["id_proveedor"], id_usuario, datos["folio_documento"],
+                datos["id_proveedor"], id_usuario, datos["tipo_doc"], datos["folio_documento"],
                 datos["fecha_emision"], datos.get("fecha_vencimiento"),
                 datos["subtotal_neto"], datos["descuento_general_pct"],
                 datos["desc_pronto_pago_pct"], datos["monto_neto_final"],

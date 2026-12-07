@@ -2,7 +2,7 @@ from django.urls import path
 
 from .views import (
     ConfirmacionCompraView,
-    FacturaCompraView,
+    DocumentoCompraView,
     HistorialPreciosArticuloView,
     ProveedoresCompraView,
 )
@@ -10,7 +10,7 @@ from .views import (
 
 urlpatterns = [
     path("proveedores/", ProveedoresCompraView.as_view(), name="compras-proveedores"),
-    path("documentos/", FacturaCompraView.as_view(), name="compras-documentos"),
+    path("documentos/", DocumentoCompraView.as_view(), name="compras-documentos"),
     path(
         "documentos/<int:id_documento>/confirmar/",
         ConfirmacionCompraView.as_view(),

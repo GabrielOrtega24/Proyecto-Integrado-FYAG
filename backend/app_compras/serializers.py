@@ -2,10 +2,10 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from .borradores import calcular_factura
+from .borradores import TIPOS_COMPRA_AFECTA, calcular_compra_afecta
 
 
-class LineaFacturaSerializer(serializers.Serializer):
+class LineaCompraSerializer(serializers.Serializer):
     id_articulo = serializers.IntegerField(min_value=1, max_value=2147483647)
     cantidad = serializers.DecimalField(
         max_digits=12, decimal_places=2, min_value=Decimal("0.01")
@@ -27,7 +27,8 @@ class LineaFacturaSerializer(serializers.Serializer):
     )
 
 
-class FacturaBorradorSerializer(serializers.Serializer):
+class CompraBorradorSerializer(serializers.Serializer):
+    tipo_doc = serializers.ChoiceField(choices=TIPOS_COMPRA_AFECTA, default="FACTURA")
     id_proveedor = serializers.IntegerField(min_value=1, max_value=2147483647)
     folio_documento = serializers.CharField(max_length=40)
     fecha_emision = serializers.DateField()
@@ -40,7 +41,7 @@ class FacturaBorradorSerializer(serializers.Serializer):
         max_digits=5, decimal_places=2, min_value=Decimal("0"),
         max_value=Decimal("100"), default=Decimal("0"),
     )
-    lineas = LineaFacturaSerializer(many=True, allow_empty=False, max_length=100)
+    lineas = LineaCompraSerializer(many=True, allow_empty=False, max_length=100)
 
     def validate(self, attrs):
         fecha_vencimiento = attrs.get("fecha_vencimiento")
@@ -49,12 +50,13 @@ class FacturaBorradorSerializer(serializers.Serializer):
                 {"fecha_vencimiento": "Debe ser igual o posterior a la fecha de emisión."}
             )
         try:
-            return calcular_factura(attrs)
+            return calcular_compra_afecta(attrs)
         except ValueError as error:
             raise serializers.ValidationError(str(error)) from error
 
 
-class FacturaResumenSerializer(serializers.Serializer):
+class CompraResumenSerializer(serializers.Serializer):
+    tipo_doc = serializers.ChoiceField(choices=TIPOS_COMPRA_AFECTA)
     id_documento_compra = serializers.IntegerField()
     folio_documento = serializers.CharField()
     proveedor = serializers.CharField()
