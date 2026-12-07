@@ -127,8 +127,12 @@ class BoletasCompraTests(TestCase):
 
         self.cliente.force_authenticate(user=self.bodega)
         self.assertEqual(self.cliente.get(self.documentos, {"tipo_doc": "BOLETA"}).data, [])
-        for tipo in ("GUIA_DESPACHO", "NOTA_CREDITO"):
-            self.assertEqual(self.cliente.get(self.documentos, {"tipo_doc": tipo}).status_code, 400)
-            self.assertEqual(
-                self.cliente.post(self.documentos, {**self.datos, "tipo_doc": tipo}, format="json").status_code, 400
-            )
+        self.assertEqual(
+            self.cliente.get(self.documentos, {"tipo_doc": "NOTA_CREDITO"}).status_code, 400
+        )
+        self.assertEqual(
+            self.cliente.post(
+                self.documentos, {**self.datos, "tipo_doc": "NOTA_CREDITO"}, format="json",
+            ).status_code,
+            400,
+        )

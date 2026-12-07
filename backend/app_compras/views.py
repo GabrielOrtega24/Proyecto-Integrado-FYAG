@@ -10,6 +10,7 @@ from app_auth.permissions import (
 
 from .borradores import TIPOS_COMPRA_AFECTA, confirmacion_habilitada, guardar_compra
 from .confirmacion import confirmar_compra
+from .guias import GuiaYaFacturada, GuiasSinConfiguracion, conciliacion_habilitada
 from .serializers import CompraBorradorSerializer, CompraResumenSerializer
 
 
@@ -61,6 +62,11 @@ class ComprasPendientesDeConfiguracion(APIException):
     default_detail = "Compras requiere la actualización del historial de precios."
 
 
+class GuiasPendientesDeConfiguracion(APIException):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = "Las guías requieren aplicar database/06_conciliar_guias.sql."
+
+
 class ProveedoresCompraView(APIView):
     permission_classes = [RBACPorRolPermission]
     roles_permitidos = (ROL_ADMIN_GENERAL, ROL_FINANZAS, ROL_BODEGA)
@@ -84,7 +90,7 @@ class DocumentoCompraView(APIView):
     def get(self, request):
         tipo_doc = request.query_params.get("tipo_doc", "FACTURA")
         if tipo_doc not in TIPOS_COMPRA_AFECTA:
-            raise ValidationError({"tipo_doc": "Selecciona FACTURA o BOLETA."})
+            raise ValidationError({"tipo_doc": "Selecciona FACTURA, BOLETA o GUIA_DESPACHO."})
 
         propios = request.user.rol.nombre_rol == ROL_BODEGA
         with connection.cursor() as cursor:
@@ -105,22 +111,54 @@ class DocumentoCompraView(APIView):
             )
             columnas = [columna[0] for columna in cursor.description]
             compras = [dict(zip(columnas, fila)) for fila in cursor.fetchall()]
+            if compras and tipo_doc != "BOLETA" and conciliacion_habilitada(cursor):
+                compras_por_id = {compra["id_documento_compra"]: compra for compra in compras}
+                if tipo_doc == "FACTURA":
+                    cursor.execute(
+                        """
+                        SELECT id_factura, id_guia FROM facturas_guias_compra
+                        WHERE id_factura = ANY(%s) ORDER BY id_guia
+                        """,
+                        (list(compras_por_id),),
+                    )
+                    for id_factura, id_guia in cursor.fetchall():
+                        compras_por_id[id_factura].setdefault("ids_guias", []).append(id_guia)
+                elif not propios:
+                    cursor.execute(
+                        """
+                        SELECT id_guia, id_factura FROM facturas_guias_compra
+                        WHERE id_guia = ANY(%s) AND conciliada_en IS NOT NULL
+                        """,
+                        (list(compras_por_id),),
+                    )
+                    for id_guia, id_factura in cursor.fetchall():
+                        compras_por_id[id_guia]["id_factura_conciliada"] = id_factura
+
         return Response(CompraResumenSerializer(compras, many=True).data)
 
     def post(self, request):
         serializer = CompraBorradorSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        datos = serializer.validated_data
+        if datos.get("ids_guias") and request.user.rol.nombre_rol == ROL_BODEGA:
+            raise PermissionDenied("Solo Administración y Finanzas pueden asociar guías a una factura.")
         if not confirmacion_habilitada():
             raise ComprasPendientesDeConfiguracion()
+        if datos["tipo_doc"] == "GUIA_DESPACHO" or datos.get("ids_guias"):
+            with connection.cursor() as cursor:
+                if not conciliacion_habilitada(cursor):
+                    raise GuiasPendientesDeConfiguracion()
 
         try:
-            compra = guardar_compra(serializer.validated_data, request.user.pk)
+            compra = guardar_compra(datos, request.user.pk)
+        except GuiaYaFacturada as error:
+            return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
         except ValueError as error:
             raise ValidationError(str(error)) from error
         except IntegrityError as error:
             detalle = getattr(getattr(error.__cause__, "diag", None), "constraint_name", None)
             if detalle == "uq_doc_compra_proveedor_folio":
-                tipo_doc = serializer.validated_data["tipo_doc"].lower()
+                tipo_doc = datos["tipo_doc"].lower().replace("_", " ")
                 return Response(
                     {"detail": f"Ya existe una {tipo_doc} con ese folio para el proveedor."},
                     status=status.HTTP_409_CONFLICT,
@@ -142,6 +180,10 @@ class ConfirmacionCompraView(APIView):
         connection.ensure_connection()
         try:
             aplicada = confirmar_compra(connection.connection, id_documento, request.user.pk)
+        except GuiaYaFacturada as error:
+            return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
+        except GuiasSinConfiguracion as error:
+            raise GuiasPendientesDeConfiguracion() from error
         except PermissionError as error:
             raise PermissionDenied(str(error)) from error
         except ValueError as error:
