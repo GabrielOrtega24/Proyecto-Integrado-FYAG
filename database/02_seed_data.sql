@@ -20,12 +20,12 @@ INSERT INTO roles (nombre_rol, descripcion, permisos_rbac_json, nivel_acceso) VA
 
 -- 2. USUARIOS (1 usuario por perfil RBAC — RUTs válidos Módulo 11)
 INSERT INTO usuarios (id_rol, rut, email, nombre_completo, password_hash) VALUES
-(1, '11111111-1', 'gerencia@fyag.cl',     'Carlos Mendoza (Admin General)',     'argon2id$v=19$m=65536,t=3,p=4$demo_hash_admin_01'),
-(2, '12345678-5', 'finanzas@fyag.cl',     'Patricia Soto (Finanzas)',           'argon2id$v=19$m=65536,t=3,p=4$demo_hash_finanzas_02'),
-(3, '13456789-9', 'bodega@fyag.cl',       'Camila Rojas (Admin Bodega)',        'argon2id$v=19$m=65536,t=3,p=4$demo_hash_bodega_03'),
-(4, '14567890-0', 'supervisor@fyag.cl',   'Rodrigo Paredes (Supervisor Obras)', 'argon2id$v=19$m=65536,t=3,p=4$demo_hash_sup_04'),
-(5, '15678901-1', 'jorge.munoz@fyag.cl',  'Jorge Muñoz (Técnico Terreno)',      'argon2id$v=19$m=65536,t=3,p=4$demo_hash_tec_05'),
-(6, '16789012-1', 'auditoria@fyag.cl',    'Elena Fuentes (Perfil Consulta)',    'argon2id$v=19$m=65536,t=3,p=4$demo_hash_cons_06');
+(1, '11111111-1', 'gerencia@fyag.cl',     'Carlos Mendoza (Admin General)',     'pbkdf2_sha256$870000$Lln12yXKDHqZRhHYaMwosT$D/vBMV0HrJqHaMtMhat45E5uBaT5Efx5s8jGFDa2NQ4='),
+(2, '12345678-5', 'finanzas@fyag.cl',     'Patricia Soto (Finanzas)',           'pbkdf2_sha256$870000$TjApXzJfvGqaJuJIPTOKUt$fn1pyyvBl2FlRvydnFpQr7ldQU/clqa2lsW9JqTLO7Q='),
+(3, '13456789-9', 'bodega@fyag.cl',       'Camila Rojas (Admin Bodega)',        'pbkdf2_sha256$870000$2vQuj2rzJhiGfjPkThDApr$pmm3gmjbRBmq1ngWE0DkFz3bF/zOAX7kt5kGktxCHyk='),
+(4, '14567890-0', 'supervisor@fyag.cl',   'Rodrigo Paredes (Supervisor Obras)', 'pbkdf2_sha256$870000$XkQvUrzyIzQmWVXXmWQKg6$YMWm4tr6O+1Mm1m97Z4+aB1PpYswB5p6pZMYCgZJfT8='),
+(5, '15678901-1', 'jorge.munoz@fyag.cl',  'Jorge Muñoz (Técnico Terreno)',      'pbkdf2_sha256$870000$TuS0vQJ4Hqy3OSKAjhpLm1$AkOlNtcQXrDEbGzI/4y2VAV7/s5s9gxk/1n7xXbWnrM='),
+(6, '16789012-1', 'auditoria@fyag.cl',    'Elena Fuentes (Perfil Consulta)',    'pbkdf2_sha256$870000$l9kiHQ6dPMmBx5S6CLy3hC$GwqtzjTXt0+p3op9U+6znCq7LAui0tL4QEqVGPEaSFE=');
 
 -- 3. CATEGORÍAS (8 categorías oficiales del Anexo C)
 INSERT INTO categorias (nombre, codigo_prefijo, descripcion) VALUES

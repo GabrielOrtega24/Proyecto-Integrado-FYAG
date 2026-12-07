@@ -1,0 +1,195 @@
+{
+  "info": {
+    "name": "FYAG Proyecto [Omega] — Suite QA API Cloud (Render + Neon)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://proyecto-integrado-fyag.onrender.com"
+    },
+    {
+      "key": "admin_token",
+      "value": ""
+    },
+    {
+      "key": "tecnico_token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01. Healthcheck Cloud + Neon PostgreSQL 16",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/health/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status 200 OK', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('PostgreSQL conectado', () => pm.expect(json.database_connected).to.eql(true));",
+              "pm.test('Motor PostgreSQL', () => pm.expect(json.database_vendor).to.eql('postgresql'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Login JWT — Administrador General (11111111-1)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/auth/login/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"rut\": \"11111111-1\", \"password\": \"Fyag2026!\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Login 200 OK', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Enruta automático a /dashboard', () => pm.expect(json.usuario.ruta_destino).to.eql('/dashboard'));",
+              "pm.collectionVariables.set('admin_token', json.access);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Login JWT — Técnico de Terreno (15678901-1)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/auth/login/",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"rut\": \"15678901-1\", \"password\": \"Fyag2026!\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Login Técnico 200 OK', () => pm.response.to.have.status(200));",
+              "const json = pm.response.json();",
+              "pm.test('Enruta automático a /pwa/mis-obras', () => pm.expect(json.usuario.ruta_destino).to.eql('/pwa/mis-obras'));",
+              "pm.collectionVariables.set('tecnico_token', json.access);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Seguridad RN-01 — Bloqueo HTTP DELETE en Inventario/Cardex",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_token}}"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/inventory/articles/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('DELETE bloqueado por RN-01 (403 Forbidden)', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Seguridad RN-15 — Técnico NO accede a Auditoría (403)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tecnico_token}}"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/auditoria/bitacora/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Aislamiento RBAC bloquea Técnico (403)', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Dashboard Gerencial KPI Summary (Admin)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_token}}"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/dashboard/summary/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Dashboard 200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Latencia < 1500ms en Cold/Warm', () => pm.expect(pm.response.responseTime).to.be.below(1500));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07. Bitácora Forense Inmutable (Admin)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{admin_token}}"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/auditoria/bitacora/"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Bitácora 200 OK', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
