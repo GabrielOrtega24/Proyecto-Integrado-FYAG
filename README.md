@@ -20,9 +20,89 @@ Contraseña unificada para pruebas funcionales y QA: **`Fyag2026!`**
 | Técnico de Terreno (PWA) | `15678901-1` | `/pwa/mis-obras` |
 | Perfil Consulta (Solo Lectura) | `16789012-1` | `/auditoria` |
 
+## Arranque local del backend en Windows
+
+Usa una instalación local de PostgreSQL 16 con las herramientas de línea de comandos y Python 3.12. Ejecuta los bloques en CMD desde la raíz del repositorio, salvo donde se indique lo contrario.
+
+### Base de desarrollo
+
+Comprueba `py -3.12 --version` y `psql --version`. Si `psql` no está en el PATH, añade el directorio `bin` de tu instalación con `set "PATH=C:\Program Files\PostgreSQL\16\bin;%PATH%"`.
+
+```bat
+psql -X -h 127.0.0.1 -p 5432 -U postgres -d postgres -W
+```
+
+En la consola de PostgreSQL crea el rol y la base local vacía. Elige una contraseña larga con letras, números, guiones o guiones bajos para usarla directamente en la URL.
+
+```sql
+CREATE ROLE fyag_local LOGIN;
+\password fyag_local
+CREATE DATABASE fyag_local OWNER fyag_local ENCODING 'UTF8' TEMPLATE template0;
+\q
+```
+
+Vuelve a CMD y carga el esquema, los datos de ejemplo y la actualización del historial, en ese orden.
+
+```bat
+set "PGCLIENTENCODING=UTF8"
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U fyag_local -d fyag_local -W -f database/01_schema_ddl.sql -f database/02_seed_data.sql -f database/04_actualizar_historial_compras.sql
+```
+
+Si tu instancia usa otro puerto o base, reemplaza el valor correspondiente también en la URL de Django.
+
+### Entorno y migraciones de Django
+
+```bat
+py -3.12 -m venv .venv
+call .venv\Scripts\activate.bat
+python -m pip install -r backend\requirements.txt
+cd backend
+if not exist .env copy .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+notepad .env
+```
+
+Sustituye los marcadores en `backend/.env` por la clave generada y la contraseña de PostgreSQL. Mantén este archivo en tu equipo.
+
+```dotenv
+DJANGO_SECRET_KEY=CLAVE_GENERADA
+DEBUG=True
+ALLOWED_HOSTS=localhost,127.0.0.1
+DATABASE_URL=postgresql://fyag_local:CONTRASENA_LOCAL@127.0.0.1:5432/fyag_local?sslmode=disable
+```
+
+Comprueba primero que la conexión apunta a `postgresql 127.0.0.1 fyag_local`. Una variable `DATABASE_URL` definida en Windows prevalece sobre la del archivo.
+
+```bat
+python manage.py shell -c "from django.db import connection; print(connection.vendor, connection.settings_dict['HOST'], connection.settings_dict['NAME'])"
+python manage.py migrate --noinput
+python manage.py runserver 127.0.0.1:8000
+```
+
+Abre `http://127.0.0.1:8000/api/v1/health/` y comprueba que `database_vendor` sea `postgresql` y `database_connected` sea `true`. La cuenta de ejemplo del seed se puede cambiar con `python manage.py changepassword 11111111-1`.
+
 ## Ejecución de Pruebas QA
 ```bash
 cd backend
 pytest
 ```
 También se incluye la colección Postman lista para importar en `qa/FYAG_Omega_Postman_Collection.json`.
+
+### Pruebas de Compras con PostgreSQL
+
+La suite habitual de pytest usa SQLite. Las pruebas de confirmación e historial de Compras crean sus propios esquemas en una base PostgreSQL de pruebas y los eliminan al terminar. Crea la base desechable desde CMD.
+
+```bat
+psql -X -h 127.0.0.1 -p 5432 -U postgres -d postgres -W -c "CREATE DATABASE fyag_qa OWNER fyag_local ENCODING 'UTF8' TEMPLATE template0;"
+```
+
+En una ventana de CMD abierta en la raíz del repositorio, sustituye `CONTRASENA_LOCAL` por la contraseña de tu rol PostgreSQL y ejecuta las pruebas con ambas variables apuntando a `fyag_qa`.
+
+```bat
+cd backend
+set "DATABASE_URL=postgresql://fyag_local:CONTRASENA_LOCAL@127.0.0.1:5432/fyag_qa?sslmode=disable"
+set "FYAG_TEST_DATABASE_URL=%DATABASE_URL%"
+set "DEBUG=True"
+set "ALLOWED_HOSTS=localhost,127.0.0.1,testserver"
+..\.venv\Scripts\python.exe -c "import os, unittest, django; os.environ['DJANGO_SETTINGS_MODULE'] = 'config.settings'; django.setup(); unittest.main(module=None, argv=['unittest', 'app_compras.test_confirmacion', 'app_compras.test_historial_precios'], verbosity=2)"
+```
