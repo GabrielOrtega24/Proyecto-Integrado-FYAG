@@ -75,3 +75,26 @@ class Cliente(models.Model):
 
     def __str__(self) -> str:
         return f"{self.razon_social} ({self.rut})"
+
+
+class Proveedor(models.Model):
+    id_proveedor = models.AutoField(primary_key=True)
+    rut = models.CharField(max_length=12, unique=True)
+    razon_social = models.CharField(max_length=150)
+    giro = models.CharField(max_length=120)
+    direccion = models.CharField(max_length=200)
+    region = models.CharField(max_length=80)
+    comuna = models.CharField(max_length=80)
+    ciudad = models.CharField(max_length=80)
+    telefono = models.CharField(max_length=30, blank=True, null=True)
+    banco = models.CharField(max_length=80, blank=True, null=True)
+    tipo_cuenta = models.CharField(max_length=40, blank=True, null=True)
+    numero_cuenta = models.CharField(max_length=50, blank=True, null=True)
+    email_pagos = models.EmailField(max_length=120, blank=True, null=True)
+    plazo_credito_dias = models.PositiveSmallIntegerField(default=30)
+    activo = models.BooleanField(default=True)
+    creado_en = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "proveedores"
+        managed = getattr(settings, "TESTING", False)
