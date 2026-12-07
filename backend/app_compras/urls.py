@@ -1,5 +1,10 @@
 from django.urls import path
 
+from .notas_credito_views import (
+    ConfirmacionNotaCreditoView,
+    LineasDevolviblesView,
+    NotaCreditoView,
+)
 from .views import (
     ConfirmacionCompraView,
     FacturaCompraView,
@@ -20,5 +25,16 @@ urlpatterns = [
         "articulos/<int:id_articulo>/historial-precios/",
         HistorialPreciosArticuloView.as_view(),
         name="compras-historial-precios-articulo",
+    ),
+    path("notas-credito/", NotaCreditoView.as_view(), name="compras-notas-credito"),
+    path(
+        "notas-credito/facturas/<int:id_factura>/lineas/",
+        LineasDevolviblesView.as_view(),
+        name="compras-lineas-devolvibles",
+    ),
+    path(
+        "notas-credito/<int:id_nota>/confirmar/",
+        ConfirmacionNotaCreditoView.as_view(),
+        name="compras-confirmar-nota-credito",
     ),
 ]
