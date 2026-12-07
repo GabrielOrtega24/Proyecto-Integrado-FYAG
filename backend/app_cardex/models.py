@@ -115,3 +115,47 @@ class EgresoObra(models.Model):
     class Meta:
         db_table = "egresos_obra"
         managed = getattr(settings, "TESTING", False)
+
+
+class InventarioFisico(models.Model):
+    EN_PROCESO = "EN_PROCESO"
+    FINALIZADO = "FINALIZADO"
+
+    id_inventario = models.AutoField(primary_key=True)
+    usuario_bodega = models.ForeignKey(
+        "app_auth.Usuario", on_delete=models.RESTRICT, db_column="id_usuario_bodega"
+    )
+    fecha_apertura = models.DateTimeField(default=timezone.now)
+    fecha_cierre = models.DateTimeField(null=True, blank=True)
+    estado = models.CharField(max_length=20, default=EN_PROCESO)
+    observaciones_auditoria = models.TextField(null=True, blank=True)
+
+    class Meta:
+        db_table = "inventarios_fisicos"
+        managed = getattr(settings, "TESTING", False)
+        ordering = ["-fecha_apertura", "-id_inventario"]
+
+
+class DetalleInventario(models.Model):
+    id_detalle_inv = models.AutoField(primary_key=True)
+    inventario = models.ForeignKey(
+        InventarioFisico, on_delete=models.RESTRICT, db_column="id_inventario",
+        related_name="detalles",
+    )
+    articulo = models.ForeignKey(
+        "app_maestros.Articulo", on_delete=models.RESTRICT, db_column="id_articulo",
+    )
+    stock_sistema_esperado = models.DecimalField(max_digits=12, decimal_places=2)
+    stock_fisico_contado = models.DecimalField(max_digits=12, decimal_places=2)
+    diferencia_merma = models.DecimalField(max_digits=12, decimal_places=2)
+    ajuste_aplicado = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = "detalles_inventario"
+        managed = getattr(settings, "TESTING", False)
+        ordering = ["articulo_id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["inventario", "articulo"], name="uq_inventario_articulo",
+            ),
+        ]
