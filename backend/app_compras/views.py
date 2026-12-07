@@ -8,9 +8,9 @@ from app_auth.permissions import (
     RBACPorRolPermission, ROL_ADMIN_GENERAL, ROL_BODEGA, ROL_FINANZAS,
 )
 
-from .borradores import confirmacion_habilitada, guardar_factura
+from .borradores import TIPOS_COMPRA_AFECTA, confirmacion_habilitada, guardar_compra
 from .confirmacion import confirmar_compra
-from .serializers import FacturaBorradorSerializer, FacturaResumenSerializer
+from .serializers import CompraBorradorSerializer, CompraResumenSerializer
 
 
 class PrecioHistoricoSerializer(serializers.Serializer):
@@ -77,52 +77,58 @@ class ProveedoresCompraView(APIView):
             ])
 
 
-class FacturaCompraView(APIView):
+class DocumentoCompraView(APIView):
     permission_classes = [RBACPorRolPermission]
     roles_permitidos = (ROL_ADMIN_GENERAL, ROL_FINANZAS, ROL_BODEGA)
 
     def get(self, request):
+        tipo_doc = request.query_params.get("tipo_doc", "FACTURA")
+        if tipo_doc not in TIPOS_COMPRA_AFECTA:
+            raise ValidationError({"tipo_doc": "Selecciona FACTURA o BOLETA."})
+
         propios = request.user.rol.nombre_rol == ROL_BODEGA
         with connection.cursor() as cursor:
             cursor.execute(
                 """
-                SELECT d.id_documento_compra, d.folio_documento, p.razon_social AS proveedor,
+                SELECT d.id_documento_compra, d.tipo_doc, d.folio_documento,
+                       p.razon_social AS proveedor,
                        d.fecha_emision, d.estado_documento, d.subtotal_neto,
                        d.monto_neto_final, d.monto_iva_total, d.monto_total
                 FROM documentos_compra AS d
                 JOIN proveedores AS p USING (id_proveedor)
-                WHERE d.tipo_doc = 'FACTURA'
+                WHERE d.tipo_doc = %s
                   AND (NOT %s OR d.id_usuario_creador = %s)
                 ORDER BY d.fecha_ingreso DESC, d.id_documento_compra DESC
                 LIMIT 50
                 """,
-                (propios, request.user.pk),
+                (tipo_doc, propios, request.user.pk),
             )
             columnas = [columna[0] for columna in cursor.description]
-            facturas = [dict(zip(columnas, fila)) for fila in cursor.fetchall()]
-        return Response(FacturaResumenSerializer(facturas, many=True).data)
+            compras = [dict(zip(columnas, fila)) for fila in cursor.fetchall()]
+        return Response(CompraResumenSerializer(compras, many=True).data)
 
     def post(self, request):
-        serializer = FacturaBorradorSerializer(data=request.data)
+        serializer = CompraBorradorSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         if not confirmacion_habilitada():
             raise ComprasPendientesDeConfiguracion()
 
         try:
-            factura = guardar_factura(serializer.validated_data, request.user.pk)
+            compra = guardar_compra(serializer.validated_data, request.user.pk)
         except ValueError as error:
             raise ValidationError(str(error)) from error
         except IntegrityError as error:
             detalle = getattr(getattr(error.__cause__, "diag", None), "constraint_name", None)
             if detalle == "uq_doc_compra_proveedor_folio":
+                tipo_doc = serializer.validated_data["tipo_doc"].lower()
                 return Response(
-                    {"detail": "Ya existe una factura con ese folio para el proveedor."},
+                    {"detail": f"Ya existe una {tipo_doc} con ese folio para el proveedor."},
                     status=status.HTTP_409_CONFLICT,
                 )
             raise
 
         return Response(
-            FacturaResumenSerializer(factura).data, status=status.HTTP_201_CREATED
+            CompraResumenSerializer(compra).data, status=status.HTTP_201_CREATED
         )
 
 

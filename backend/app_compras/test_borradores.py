@@ -1,7 +1,7 @@
 from decimal import Decimal
 from unittest import TestCase
 
-from .borradores import calcular_factura
+from .borradores import calcular_compra_afecta
 
 
 def _linea(articulo, cantidad, precio, descuentos=("0", "0", "0")):
@@ -17,7 +17,7 @@ def _linea(articulo, cantidad, precio, descuentos=("0", "0", "0")):
 
 class FacturaBorradorTests(TestCase):
     def test_calcula_descuentos_del_documento_y_costo_efectivo(self):
-        factura = calcular_factura({
+        factura = calcular_compra_afecta({
             "descuento_general_pct": Decimal("5"),
             "desc_pronto_pago_pct": Decimal("2"),
             "lineas": [
@@ -35,7 +35,7 @@ class FacturaBorradorTests(TestCase):
         )
 
     def test_distribuye_el_redondeo_del_documento_entre_lineas(self):
-        factura = calcular_factura({
+        factura = calcular_compra_afecta({
             "descuento_general_pct": Decimal("10"),
             "desc_pronto_pago_pct": Decimal("0"),
             "lineas": [_linea(1, "1", "0.05"), _linea(2, "1", "0.05")],
