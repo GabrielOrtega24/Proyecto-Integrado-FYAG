@@ -8,7 +8,7 @@ Servicios transaccionales ACID del Cardex Inmutable:
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Optional
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied
@@ -130,6 +130,44 @@ def ejecutar_despacho_seguro_a_obra(
     return movimiento
 
 
+def _validar_ingreso_sin_nota_credito(movimiento: MovimientoCardex) -> None:
+    if (
+        movimiento.tipo_movimiento != "INGRESO"
+        or not movimiento.id_documento_compra
+        or connection.vendor != "postgresql"
+    ):
+        return
+    # Se invoca con el ingreso bloqueado, al igual que la confirmación de RN-13.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT to_regclass('devoluciones_nota_credito') IS NOT NULL")
+        if not cursor.fetchone()[0]:
+            return
+        cursor.execute(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM devoluciones_nota_credito AS d
+                JOIN ingresos_linea_compra AS i ON i.id_linea_compra = d.id_linea_factura
+                WHERE i.id_movimiento = %s AND d.id_movimiento_reversa IS NOT NULL
+            ) OR EXISTS (
+                SELECT 1 FROM documentos_compra AS n
+                JOIN lineas_compra AS l USING (id_documento_compra)
+                JOIN documentos_compra AS f ON f.id_documento_compra = %s
+                LEFT JOIN devoluciones_nota_credito AS d ON d.id_linea_credito = l.id_linea_compra
+                WHERE (n.id_documento_referencia = f.id_documento_compra
+                       OR (n.id_documento_referencia IS NULL AND n.id_proveedor = f.id_proveedor))
+                  AND n.tipo_doc = 'NOTA_CREDITO'
+                  AND n.estado_documento = 'CONFIRMADO' AND l.id_articulo = %s
+                  AND d.id_movimiento_reversa IS NULL
+            )
+            """,
+            (movimiento.pk, movimiento.id_documento_compra, movimiento.articulo_id),
+        )
+        if cursor.fetchone()[0]:
+            raise serializers.ValidationError(
+                "El ingreso ya tiene una devolución por nota de crédito. Revisa su saldo antes de compensarlo."
+            )
+
+
 @transaction.atomic
 def solicitar_reversa_cardex(
     *,
@@ -147,7 +185,7 @@ def solicitar_reversa_cardex(
         raise serializers.ValidationError({"motivo": "RN-02: Debe indicar el motivo obligatorio de la reversa."})
 
     try:
-        movimiento = MovimientoCardex.objects.select_for_update().select_related("articulo").get(
+        movimiento = MovimientoCardex.objects.select_for_update(of=("self",)).select_related("articulo").get(
             pk=id_movimiento_orig
         )
     except MovimientoCardex.DoesNotExist as error:
@@ -158,6 +196,7 @@ def solicitar_reversa_cardex(
             {"id_movimiento_orig": "No se puede solicitar una reversa sobre un movimiento de tipo REVERSA."}
         )
 
+    _validar_ingreso_sin_nota_credito(movimiento)
     if ReversaCardex.objects.filter(
         movimiento_original=movimiento,
         estado_reversa__in=("PENDIENTE", "APROBADA"),
@@ -207,7 +246,7 @@ def resolver_reversa_cardex(
         raise PermissionDenied("RN-03: Solo el Administrador General puede autorizar o rechazar reversas.")
 
     try:
-        reversa = ReversaCardex.objects.select_for_update().select_related(
+        reversa = ReversaCardex.objects.select_for_update(of=("self",)).select_related(
             "movimiento_original", "movimiento_original__articulo"
         ).get(pk=id_reversa)
     except ReversaCardex.DoesNotExist as error:
@@ -240,6 +279,7 @@ def resolver_reversa_cardex(
         return reversa
 
     mov_orig = MovimientoCardex.objects.select_for_update().get(pk=reversa.movimiento_original_id)
+    _validar_ingreso_sin_nota_credito(mov_orig)
     articulo = Articulo.objects.select_for_update().get(pk=mov_orig.articulo_id)
 
     if ReversaCardex.objects.filter(

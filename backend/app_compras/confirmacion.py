@@ -44,7 +44,7 @@ def confirmar_compra(
 
         cursor.execute(
             """
-            SELECT id_articulo, cantidad, costo_unitario_tasado, precio_unitario_lista
+            SELECT id_linea_compra, id_articulo, cantidad, costo_unitario_tasado, precio_unitario_lista
             FROM lineas_compra
             WHERE id_documento_compra = %s
             ORDER BY id_articulo, id_linea_compra
@@ -57,6 +57,11 @@ def confirmar_compra(
             raise ValueError("La compra debe tener al menos una línea.")
 
         pmp_por_articulo: dict[int, Decimal] = {}
+        registrar_ingresos = False
+        if documento["tipo_doc"] == "FACTURA":
+            cursor.execute("SELECT to_regclass('ingresos_linea_compra') IS NOT NULL AS habilitado")
+            registrar_ingresos = cursor.fetchone()["habilitado"]
+
         for linea in lineas:
             id_articulo = linea["id_articulo"]
             cursor.execute(
@@ -119,12 +124,20 @@ def confirmar_compra(
                     cantidad, saldo_stock_resultante, costo_pmp_momento,
                     precio_lista_momento, fecha_hora
                 ) VALUES (%s, %s, %s, 'INGRESO', %s, %s, %s, %s, %s)
+                RETURNING id_movimiento
                 """,
                 (
                     id_articulo, id_usuario_confirmador, id_documento_compra,
                     cantidad, stock_nuevo, pmp_nuevo, precio_lista, fecha_registro,
                 ),
             )
+
+            if registrar_ingresos:
+                id_movimiento = cursor.fetchone()["id_movimiento"]
+                cursor.execute(
+                    "INSERT INTO ingresos_linea_compra (id_linea_compra, id_movimiento) VALUES (%s, %s)",
+                    (linea["id_linea_compra"], id_movimiento),
+                )
 
         cursor.execute(
             """
