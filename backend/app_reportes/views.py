@@ -1,7 +1,10 @@
 from datetime import timedelta
+import re
 
 from django.db.models import F, Q, Sum
 from django.utils import timezone
+from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -17,6 +20,7 @@ from app_maestros.models import Articulo
 from app_obras.models import Obra
 
 from .models import PagoRegistrado
+from .alertas import DIAS_MAXIMO, DIAS_POR_DEFECTO, construir_alertas, enviar_alertas
 
 
 class ResumenOperacionalView(APIView):
@@ -49,3 +53,57 @@ class ResumenOperacionalView(APIView):
                 for nombre, estado in obras.values_list("nombre_proyecto", "estado_actual")
             ],
         })
+
+
+def _dias_consulta(request) -> int:
+    """Lee y valida el parámetro `dias` (query en GET, cuerpo en POST)."""
+    crudo = request.query_params.get("dias")
+    if crudo is None and request.method == "POST":
+        crudo = request.data.get("dias", DIAS_POR_DEFECTO)
+    if crudo is None:
+        crudo = DIAS_POR_DEFECTO
+
+    # `int(5.5)` y `int(True)` no fallan: hay que rechazarlos explícitamente
+    # para que el parámetro sea siempre un entero exacto.
+    if isinstance(crudo, bool):
+        raise ValidationError({"dias": "Debe ser un número entero entre 0 y 365."})
+    if isinstance(crudo, int):
+        dias = crudo
+    elif isinstance(crudo, str) and re.fullmatch(r"\s*\d+\s*", crudo):
+        dias = int(crudo.strip())
+    else:
+        raise ValidationError({"dias": "Debe ser un número entero entre 0 y 365."})
+
+    if dias < 0 or dias > DIAS_MAXIMO:
+        raise ValidationError({"dias": "Debe ser un número entero entre 0 y 365."})
+    return dias
+
+
+class AlertasDashboardView(APIView):
+    """GET /api/v1/dashboard/alerts/ — semáforos y alertas del dashboard (CU-14)."""
+
+    permission_classes = [ProhibirBorradoFisicoPermission, RBACPorRolPermission]
+    roles_permitidos = (ROL_ADMIN_GENERAL, ROL_FINANZAS)
+    http_method_names = ["get", "head", "options"]
+
+    def get(self, request):
+        return Response(construir_alertas(_dias_consulta(request)))
+
+
+class EnviarAlertasDashboardView(APIView):
+    """POST /api/v1/dashboard/alerts/send/ — despacha el resumen de alertas a Finanzas."""
+
+    permission_classes = [ProhibirBorradoFisicoPermission, RBACPorRolPermission]
+    roles_permitidos = (ROL_ADMIN_GENERAL, ROL_FINANZAS)
+    http_method_names = ["post", "head", "options"]
+
+    def post(self, request):
+        dias = _dias_consulta(request)
+        destinatarios = enviar_alertas(
+            usuario=request.user,
+            dias=dias,
+            ip_origen=request.META.get("REMOTE_ADDR"),
+        )
+        return Response(
+            {"enviados": destinatarios, "dias": dias}, status=status.HTTP_200_OK
+        )
