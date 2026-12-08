@@ -195,3 +195,5 @@ class SubidaEvidenciaSerializer(serializers.Serializer):
     peso_kb = serializers.IntegerField(min_value=1, required=False)
     firmante_nombre = serializers.CharField(max_length=120, required=False, allow_blank=True, allow_null=True)
     firmante_rut = serializers.CharField(max_length=15, required=False, allow_blank=True, allow_null=True)
+    # CU-12: correo opcional del cliente para despachar el comprobante al firmar.
+    email_cliente = serializers.EmailField(required=False, allow_blank=True)
