@@ -89,6 +89,8 @@ class Pago(models.Model):
     medio_pago = models.CharField(max_length=40)
     comprobante_ref = models.CharField(max_length=80, blank=True, null=True)
     observaciones = models.TextField(blank=True, null=True)
+    # Clave de idempotencia opcional: evita duplicar abonos por reintentos.
+    idempotency_key = models.CharField(max_length=64, unique=True, null=True, blank=True)
 
     class Meta:
         db_table = "pagos"

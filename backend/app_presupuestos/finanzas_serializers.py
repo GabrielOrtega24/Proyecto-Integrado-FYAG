@@ -19,6 +19,9 @@ class RegistrarAbonoBaseSerializer(serializers.Serializer):
         max_length=80, required=False, allow_blank=True, allow_null=True
     )
     observaciones = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    idempotency_key = serializers.CharField(
+        max_length=64, required=False, allow_blank=True, allow_null=True
+    )
 
 
 class RegistrarPagoProveedorSerializer(RegistrarAbonoBaseSerializer):

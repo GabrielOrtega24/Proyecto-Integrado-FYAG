@@ -158,12 +158,15 @@ class ObraCreacionSerializer(serializers.ModelSerializer):
         source="presupuesto_asignado", max_digits=14, decimal_places=2,
         min_value=Decimal("0"), required=False,
     )
+    presupuestoId = serializers.IntegerField(
+        source="id_presupuesto", required=False, allow_null=True,
+    )
 
     class Meta:
         model = Obra
         fields = [
             "code", "name", "clientId", "location", "serviceType",
-            "supervisorId", "technicianId", "budget",
+            "supervisorId", "technicianId", "budget", "presupuestoId",
         ]
 
     def validate(self, attrs):
@@ -182,6 +185,25 @@ class ObraCreacionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({"supervisorId": "Selecciona el supervisor responsable."})
         if "status" in self.initial_data:
             raise serializers.ValidationError({"status": "Una obra nueva siempre comienza en proceso."})
+        id_presupuesto = attrs.get("id_presupuesto")
+        if id_presupuesto is not None:
+            # Import diferido para no acoplar `app_obras` a `app_presupuestos` en el módulo.
+            from app_presupuestos.models import Presupuesto
+
+            presupuesto = Presupuesto.objects.filter(pk=id_presupuesto).first()
+            if presupuesto is None:
+                raise serializers.ValidationError(
+                    {"presupuestoId": "El presupuesto indicado no existe."}
+                )
+            if presupuesto.estado != "APROBADO":
+                raise serializers.ValidationError(
+                    {"presupuestoId": "Solo se puede vincular un presupuesto APROBADO."}
+                )
+            cliente = attrs.get("cliente")
+            if cliente is not None and presupuesto.cliente_id != cliente.pk:
+                raise serializers.ValidationError(
+                    {"presupuestoId": "El presupuesto pertenece a otro cliente."}
+                )
         return attrs
 
 

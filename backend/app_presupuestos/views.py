@@ -1,7 +1,7 @@
 """Vistas del módulo de Presupuestos (CU-10) bajo RBAC y prohibición de borrado físico."""
 
 from rest_framework import generics, status
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -69,7 +69,13 @@ class PresupuestoListaView(generics.ListCreateAPIView):
 
         cliente_id = self.request.query_params.get("client")
         if cliente_id:
-            presupuestos = presupuestos.filter(cliente_id=cliente_id)
+            try:
+                cliente_id_int = int(cliente_id)
+            except (TypeError, ValueError) as error:
+                raise ValidationError(
+                    {"client": "El filtro 'client' debe ser un identificador numérico."}
+                ) from error
+            presupuestos = presupuestos.filter(cliente_id=cliente_id_int)
 
         return presupuestos
 
