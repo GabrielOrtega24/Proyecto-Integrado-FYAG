@@ -2,7 +2,9 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from psycopg import Connection
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
+from .guias import GuiasSinConfiguracion, conciliacion_habilitada, conciliar_factura
 from .pmp import calcular_pmp
 
 
@@ -25,7 +27,7 @@ def confirmar_compra(
 
         cursor.execute(
             """
-            SELECT tipo_doc, estado_documento, folio_documento
+            SELECT tipo_doc, estado_documento, folio_documento, id_proveedor
             FROM documentos_compra
             WHERE id_documento_compra = %s
             FOR UPDATE
@@ -42,6 +44,9 @@ def confirmar_compra(
         if documento["estado_documento"] != "BORRADOR":
             raise ValueError("Solo se puede confirmar una compra en borrador.")
 
+        if documento["tipo_doc"] == "GUIA_DESPACHO" and not conciliacion_habilitada(cursor):
+            raise GuiasSinConfiguracion
+
         cursor.execute(
             """
             SELECT id_linea_compra, id_articulo, cantidad, costo_unitario_tasado, precio_unitario_lista
@@ -55,6 +60,15 @@ def confirmar_compra(
         lineas = cursor.fetchall()
         if not lineas:
             raise ValueError("La compra debe tener al menos una línea.")
+
+        ids_guias = []
+        if documento["tipo_doc"] == "FACTURA":
+            ids_guias = conciliar_factura(
+                cursor, id_documento_compra, documento["id_proveedor"], lineas,
+            )
+        if ids_guias:
+            # Los ingresos se registraron al confirmar las guías.
+            lineas = ()
 
         pmp_por_articulo: dict[int, Decimal] = {}
         registrar_ingresos = False
@@ -155,10 +169,15 @@ def confirmar_compra(
             ) VALUES (
                 %s, 'documentos_compra', %s, 'CONFIRMAR_COMPRA',
                 '{"estado_documento": "BORRADOR"}',
-                jsonb_build_object('estado_documento', 'CONFIRMADO', 'folio', %s::text),
-                'Confirmación de compra e ingreso en bodega'
+                jsonb_build_object('estado_documento', 'CONFIRMADO', 'folio', %s::text) || %s,
+                %s
             )
             """,
-            (id_usuario_confirmador, str(id_documento_compra), documento["folio_documento"]),
+            (
+                id_usuario_confirmador, str(id_documento_compra), documento["folio_documento"],
+                Jsonb({"ids_guias": ids_guias} if ids_guias else {}),
+                "Conciliación de factura con guías ya recibidas" if ids_guias
+                else "Confirmación de compra e ingreso en bodega",
+            ),
         )
         return True

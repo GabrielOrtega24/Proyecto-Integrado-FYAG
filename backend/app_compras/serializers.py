@@ -42,8 +42,18 @@ class CompraBorradorSerializer(serializers.Serializer):
         max_value=Decimal("100"), default=Decimal("0"),
     )
     lineas = LineaCompraSerializer(many=True, allow_empty=False, max_length=100)
+    ids_guias = serializers.ListField(
+        child=serializers.IntegerField(min_value=1, max_value=2147483647),
+        required=False, allow_empty=False, max_length=50,
+    )
 
     def validate(self, attrs):
+        ids_guias = attrs.get("ids_guias")
+        if ids_guias:
+            if attrs["tipo_doc"] != "FACTURA":
+                raise serializers.ValidationError({"ids_guias": "Solo una factura puede asociar guías."})
+            if len(ids_guias) != len(set(ids_guias)):
+                raise serializers.ValidationError({"ids_guias": "Cada guía debe aparecer una sola vez."})
         fecha_vencimiento = attrs.get("fecha_vencimiento")
         if fecha_vencimiento and fecha_vencimiento < attrs["fecha_emision"]:
             raise serializers.ValidationError(
@@ -57,6 +67,8 @@ class CompraBorradorSerializer(serializers.Serializer):
 
 class CompraResumenSerializer(serializers.Serializer):
     tipo_doc = serializers.ChoiceField(choices=TIPOS_COMPRA_AFECTA)
+    ids_guias = serializers.ListField(child=serializers.IntegerField(), required=False)
+    id_factura_conciliada = serializers.IntegerField(required=False)
     id_documento_compra = serializers.IntegerField()
     folio_documento = serializers.CharField()
     proveedor = serializers.CharField()

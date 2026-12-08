@@ -1,15 +1,17 @@
 from decimal import Decimal, ROUND_HALF_UP
 
 from django.db import connection, transaction
+from psycopg.rows import dict_row
 
 from .descuentos import calcular_neto_compra, calcular_subtotal_linea
+from .guias import asociar_guias
 
 
 PESOS = Decimal("0.01")
 LIMITE_IMPORTE = Decimal("999999999999.99")
 LIMITE_COSTO = Decimal("9999999999.99")
 IVA_COMPRA_AFECTA = Decimal("0.19")
-TIPOS_COMPRA_AFECTA = ("FACTURA", "BOLETA")
+TIPOS_COMPRA_AFECTA = ("FACTURA", "BOLETA", "GUIA_DESPACHO")
 
 
 def _pesos_decimales(importe):
@@ -136,9 +138,19 @@ def guardar_compra(datos, id_usuario):
                 for linea in datos["lineas"]
             ],
         )
-    return {
+        if ids_guias := datos.get("ids_guias"):
+            with connection.connection.cursor(row_factory=dict_row) as cursor_guias:
+                asociar_guias(
+                    cursor_guias, id_documento, datos["id_proveedor"],
+                    ids_guias, datos["lineas"],
+                )
+
+    resultado = {
         **datos,
         "id_documento_compra": id_documento,
         "proveedor": proveedor[0],
         "estado_documento": "BORRADOR",
     }
+    if ids_guias:
+        resultado["ids_guias"] = sorted(ids_guias)
+    return resultado
