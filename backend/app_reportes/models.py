@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.db import models
 
 
@@ -12,4 +11,5 @@ class PagoRegistrado(models.Model):
 
     class Meta:
         db_table = "pagos"
-        managed = getattr(settings, "TESTING", False)
+        # Proyección de solo lectura: la tabla la define y crea `app_presupuestos.Pago`.
+        managed = False

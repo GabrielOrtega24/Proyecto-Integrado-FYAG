@@ -1,0 +1,322 @@
+"""
+Pruebas del módulo de Finanzas / Cobranzas (dentro de `app_presupuestos`, CU-10):
+- CxC: cobros de clientes contra obras y cálculo de saldos.
+- CxP: abonos a documentos de compra y recálculo de estado_pago (lectura mockeada,
+  porque `documentos_compra` no tiene modelo ORM ni se crea en SQLite).
+- Reglas puras de estado de pago y validación de montos.
+"""
+
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.db import connection
+from django.test import TestCase
+from django.urls import reverse
+from rest_framework.test import APIClient
+
+from app_auth.models import Rol, Usuario
+from app_auth.permissions import (
+    ROL_ADMIN_GENERAL,
+    ROL_CONSULTA,
+    ROL_FINANZAS,
+    ROL_SUPERVISOR,
+)
+from app_maestros.models import Cliente, Proveedor
+from app_obras.models import Obra
+
+from .finanzas_services import calcular_estado_pago, validar_monto_abono
+from .models import Pago, Presupuesto
+
+
+class FinanzasBaseTests(TestCase):
+    def setUp(self):
+        self.rol_admin = Rol.objects.create(nombre_rol=ROL_ADMIN_GENERAL, nivel_acceso=10)
+        self.rol_finanzas = Rol.objects.create(nombre_rol=ROL_FINANZAS, nivel_acceso=8)
+        self.rol_supervisor = Rol.objects.create(nombre_rol=ROL_SUPERVISOR, nivel_acceso=6)
+        self.rol_consulta = Rol.objects.create(nombre_rol=ROL_CONSULTA, nivel_acceso=2)
+
+        self.admin = Usuario.objects.create_user(
+            rut="30000001-1", email="admin@fyag.cl", nombre_completo="Admin General", rol=self.rol_admin
+        )
+        self.finanzas = Usuario.objects.create_user(
+            rut="30000002-2", email="finanzas@fyag.cl", nombre_completo="Finanzas", rol=self.rol_finanzas
+        )
+        self.supervisor = Usuario.objects.create_user(
+            rut="30000003-3", email="sup@fyag.cl", nombre_completo="Supervisor", rol=self.rol_supervisor
+        )
+        self.consulta = Usuario.objects.create_user(
+            rut="30000004-4", email="consulta@fyag.cl", nombre_completo="Consulta", rol=self.rol_consulta
+        )
+
+        self.cliente = Cliente.objects.create(
+            rut="91111222-6",
+            razon_social="Cliente Finanzas SpA",
+            giro="Servicios",
+            direccion="Camino 1",
+            region="Ñuble",
+            comuna="Chillán",
+            ciudad="Chillán",
+            representante_legal_nombre="Ana Pérez",
+            representante_legal_rut="11222333-1",
+        )
+        self.obra = Obra.objects.create(
+            cliente=self.cliente,
+            supervisor=self.supervisor,
+            codigo_obra="OB-FIN-001",
+            nombre_proyecto="Obra de cobranza",
+            ubicacion_planta="Chillán",
+            tipo_servicio="PROYECTO",
+            presupuesto_asignado=Decimal("100000.00"),
+        )
+        self.client = APIClient()
+
+
+class CuentasPorCobrarTests(FinanzasBaseTests):
+    def _cobrar(self, usuario, id_obra, **body):
+        self.client.force_authenticate(user=usuario)
+        payload = {"monto_pagado": "40000.00", "medio_pago": "TRANSFERENCIA"}
+        payload.update(body)
+        return self.client.post(
+            reverse("finanzas-cobro-cliente", args=[id_obra]), payload, format="json"
+        )
+
+    def test_registrar_cobro_crea_pago_y_reduce_saldo(self):
+        resp = self._cobrar(self.finanzas, self.obra.id_obra)
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(resp.json()["tipo_flujo"], "COBRO_CLIENTE")
+        self.assertTrue(
+            Pago.objects.filter(obra=self.obra, tipo_flujo="COBRO_CLIENTE").exists()
+        )
+
+        self.client.force_authenticate(user=self.finanzas)
+        lista = self.client.get(reverse("finanzas-cuentas-por-cobrar")).json()
+        fila = next(item for item in lista if item["id_obra"] == self.obra.id_obra)
+        self.assertEqual(fila["monto_a_cobrar"], "100000.00")
+        self.assertEqual(fila["total_cobrado"], "40000.00")
+        self.assertEqual(fila["saldo_pendiente"], "60000.00")
+
+    def test_cobro_excede_saldo_rechazado(self):
+        resp = self._cobrar(self.finanzas, self.obra.id_obra, monto_pagado="200000.00")
+        self.assertEqual(resp.status_code, 400)
+
+    def test_cobro_obra_cancelada_rechazado(self):
+        self.obra.estado_actual = "CANCELADA"
+        self.obra.save(update_fields=["estado_actual"])
+        resp = self._cobrar(self.finanzas, self.obra.id_obra)
+        self.assertEqual(resp.status_code, 400)
+
+    def test_cobro_obra_sin_monto_rechazado(self):
+        self.obra.presupuesto_asignado = Decimal("0.00")
+        self.obra.save(update_fields=["presupuesto_asignado"])
+        resp = self._cobrar(self.finanzas, self.obra.id_obra)
+        self.assertEqual(resp.status_code, 400)
+
+    def test_consulta_no_puede_registrar_abono(self):
+        resp = self._cobrar(self.consulta, self.obra.id_obra)
+        self.assertEqual(resp.status_code, 403)
+
+    def test_cxc_usa_presupuesto_aprobado_si_no_hay_asignado(self):
+        self.obra.presupuesto_asignado = Decimal("0.00")
+        presupuesto = Presupuesto.objects.create(
+            cliente=self.cliente,
+            usuario_emisor=self.finanzas,
+            codigo_presupuesto="PRES-FIN-1",
+            monto_estimado_neto=Decimal("50000.00"),
+            margen_esperado_pct=Decimal("10.00"),
+            estado="APROBADO",
+        )
+        self.obra.id_presupuesto = presupuesto.id_presupuesto
+        self.obra.save(update_fields=["presupuesto_asignado", "id_presupuesto"])
+
+        self.client.force_authenticate(user=self.finanzas)
+        lista = self.client.get(reverse("finanzas-cuentas-por-cobrar")).json()
+        fila = next(item for item in lista if item["id_obra"] == self.obra.id_obra)
+        self.assertEqual(fila["monto_a_cobrar"], "50000.00")
+
+
+class CuentasPorPagarTests(FinanzasBaseTests):
+    def _pagar(self, usuario, id_documento, **body):
+        self.client.force_authenticate(user=usuario)
+        payload = {"monto_pagado": "400.00", "medio_pago": "TRANSFERENCIA"}
+        payload.update(body)
+        return self.client.post(
+            reverse("finanzas-pago-proveedor", args=[id_documento]), payload, format="json"
+        )
+
+    def _documento(self, **overrides):
+        data = {
+            "id_documento_compra": 1,
+            "monto_total": Decimal("1000.00"),
+            "estado_pago": "PENDIENTE",
+            "estado_documento": "CONFIRMADO",
+        }
+        data.update(overrides)
+        return data
+
+    @patch("app_presupuestos.finanzas_services._actualizar_estado_pago_documento")
+    @patch("app_presupuestos.finanzas_services._obtener_documento_compra")
+    def test_registrar_pago_parcial(self, mock_doc, mock_update):
+        mock_doc.return_value = self._documento()
+        resp = self._pagar(self.finanzas, 1)
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(resp.json()["tipo_flujo"], "PAGO_PROVEEDOR")
+        self.assertTrue(Pago.objects.filter(id_documento_compra=1).exists())
+        mock_update.assert_called_once_with(1, "PARCIAL")
+
+    @patch("app_presupuestos.finanzas_services._actualizar_estado_pago_documento")
+    @patch("app_presupuestos.finanzas_services._obtener_documento_compra")
+    def test_pago_completo_marca_pagado(self, mock_doc, mock_update):
+        mock_doc.return_value = self._documento()
+        resp = self._pagar(self.finanzas, 1, monto_pagado="1000.00")
+        self.assertEqual(resp.status_code, 201)
+        mock_update.assert_called_once_with(1, "PAGADO")
+
+    @patch("app_presupuestos.finanzas_services._obtener_documento_compra")
+    def test_pago_excede_saldo_rechazado(self, mock_doc):
+        mock_doc.return_value = self._documento()
+        resp = self._pagar(self.finanzas, 1, monto_pagado="1200.00")
+        self.assertEqual(resp.status_code, 400)
+
+    @patch("app_presupuestos.finanzas_services._obtener_documento_compra")
+    def test_pago_documento_no_confirmado_rechazado(self, mock_doc):
+        mock_doc.return_value = self._documento(estado_documento="BORRADOR")
+        resp = self._pagar(self.finanzas, 1)
+        self.assertEqual(resp.status_code, 400)
+
+    @patch("app_presupuestos.finanzas_services._obtener_documento_compra")
+    def test_pago_documento_inexistente_404(self, mock_doc):
+        mock_doc.return_value = None
+        resp = self._pagar(self.finanzas, 999)
+        self.assertEqual(resp.status_code, 404)
+
+    @patch("app_presupuestos.finanzas_services._obtener_documento_compra")
+    def test_supervisor_no_puede_registrar_pago(self, mock_doc):
+        mock_doc.return_value = self._documento()
+        resp = self._pagar(self.supervisor, 1)
+        self.assertEqual(resp.status_code, 403)
+
+    @patch("app_presupuestos.finanzas_services._consultar_documentos_por_pagar")
+    def test_listar_cxp_calcula_saldo(self, mock_rows):
+        mock_rows.return_value = [
+            {
+                "id_documento_compra": 1,
+                "tipo_doc": "FACTURA",
+                "folio_documento": "F-1",
+                "proveedor": "Proveedor SpA",
+                "fecha_emision": None,
+                "fecha_vencimiento": None,
+                "monto_total": Decimal("1000.00"),
+                "estado_pago": "PARCIAL",
+                "total_pagado": Decimal("400.00"),
+            }
+        ]
+        self.client.force_authenticate(user=self.finanzas)
+        resp = self.client.get(reverse("finanzas-cuentas-por-pagar"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()[0]["saldo_pendiente"], "600.00")
+
+
+class CxpIntegracionSqliteTests(FinanzasBaseTests):
+    """Ejecuta el SQL real de CxP sobre SQLite creando `documentos_compra` solo en el test.
+
+    `documentos_compra` no tiene modelo ORM (Compras usa SQL crudo y Postgres real),
+    así que aquí se crea una tabla mínima con las columnas que consume Finanzas.
+    """
+
+    def setUp(self):
+        super().setUp()
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS documentos_compra (
+                    id_documento_compra INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id_proveedor INTEGER NOT NULL,
+                    tipo_doc VARCHAR(20) NOT NULL,
+                    folio_documento VARCHAR(40) NOT NULL,
+                    fecha_emision DATE NOT NULL,
+                    fecha_vencimiento DATE,
+                    monto_total NUMERIC(14,2) NOT NULL,
+                    estado_pago VARCHAR(20) NOT NULL,
+                    estado_documento VARCHAR(20) NOT NULL
+                )
+                """
+            )
+            cursor.execute("DELETE FROM documentos_compra")
+        self.proveedor = Proveedor.objects.create(
+            rut="96111222-3",
+            razon_social="Proveedor Integración SpA",
+            giro="Insumos",
+            direccion="Calle 2",
+            region="Ñuble",
+            comuna="Chillán",
+            ciudad="Chillán",
+        )
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO documentos_compra (
+                    id_proveedor, tipo_doc, folio_documento, fecha_emision,
+                    monto_total, estado_pago, estado_documento
+                ) VALUES (%s, 'FACTURA', 'F-INT-1', %s, %s, 'PENDIENTE', 'CONFIRMADO')
+                """,
+                (self.proveedor.id_proveedor, self.obra.fecha_creacion, Decimal("1000.00")),
+            )
+            self.id_documento = cursor.lastrowid
+
+    def _pagar(self, monto):
+        self.client.force_authenticate(user=self.finanzas)
+        return self.client.post(
+            reverse("finanzas-pago-proveedor", args=[self.id_documento]),
+            {"monto_pagado": monto, "medio_pago": "TRANSFERENCIA"},
+            format="json",
+        )
+
+    def _estado_pago_actual(self):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT estado_pago FROM documentos_compra WHERE id_documento_compra = %s",
+                (self.id_documento,),
+            )
+            return cursor.fetchone()[0]
+
+    def test_abono_real_actualiza_estado_parcial(self):
+        resp = self._pagar("400.00")
+        self.assertEqual(resp.status_code, 201)
+        self.assertTrue(Pago.objects.filter(id_documento_compra=self.id_documento).exists())
+        self.assertEqual(self._estado_pago_actual(), "PARCIAL")
+
+    def test_abono_completo_marca_pagado(self):
+        self._pagar("1000.00")
+        self.assertEqual(self._estado_pago_actual(), "PAGADO")
+
+    def test_sobrepago_real_rechazado(self):
+        resp = self._pagar("1200.00")
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(self._estado_pago_actual(), "PENDIENTE")
+
+    def test_listar_cxp_real(self):
+        self._pagar("400.00")
+        self.client.force_authenticate(user=self.finanzas)
+        resp = self.client.get(reverse("finanzas-cuentas-por-pagar"))
+        self.assertEqual(resp.status_code, 200)
+        fila = next(item for item in resp.json() if item["id_documento_compra"] == self.id_documento)
+        self.assertEqual(fila["monto_total"], "1000.00")
+        self.assertEqual(fila["total_pagado"], "400.00")
+        self.assertEqual(fila["saldo_pendiente"], "600.00")
+        self.assertEqual(fila["estado_pago"], "PARCIAL")
+
+
+class ReglasPurasTests(TestCase):
+    def test_calcular_estado_pago(self):
+        self.assertEqual(calcular_estado_pago(Decimal("1000.00"), Decimal("0.00")), "PENDIENTE")
+        self.assertEqual(calcular_estado_pago(Decimal("1000.00"), Decimal("400.00")), "PARCIAL")
+        self.assertEqual(calcular_estado_pago(Decimal("1000.00"), Decimal("1000.00")), "PAGADO")
+
+    def test_validar_monto_abono(self):
+        from rest_framework.exceptions import ValidationError
+
+        validar_monto_abono(Decimal("400.00"), Decimal("1000.00"))
+        with self.assertRaises(ValidationError):
+            validar_monto_abono(Decimal("0.00"), Decimal("1000.00"))
+        with self.assertRaises(ValidationError):
+            validar_monto_abono(Decimal("1200.00"), Decimal("1000.00"))
