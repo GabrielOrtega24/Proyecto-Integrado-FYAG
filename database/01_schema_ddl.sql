@@ -362,6 +362,7 @@ CREATE TABLE pagos (
     medio_pago          VARCHAR(40) NOT NULL,
     comprobante_ref     VARCHAR(80),
     observaciones       TEXT,
+    idempotency_key     VARCHAR(64) UNIQUE,
     CONSTRAINT chk_pago_origen_exclusivo CHECK (
         (id_documento_compra IS NOT NULL AND id_obra IS NULL AND tipo_flujo = 'PAGO_PROVEEDOR') OR
         (id_obra IS NOT NULL AND id_documento_compra IS NULL AND tipo_flujo = 'COBRO_CLIENTE')

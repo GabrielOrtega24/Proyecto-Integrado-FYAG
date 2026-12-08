@@ -58,7 +58,12 @@ class RBACPorRolPermission(permissions.BasePermission):
         if not (request.user and request.user.is_authenticated and getattr(request.user, "activo", False)):
             return False
 
-        rol_usuario = getattr(getattr(request.user, "rol", None), "nombre_rol", None)
+        rol = getattr(request.user, "rol", None)
+        if rol is None or not getattr(rol, "activo", False):
+            self.message = "El rol asignado al usuario está inactivo."
+            return False
+
+        rol_usuario = getattr(rol, "nombre_rol", None)
         if not rol_usuario:
             return False
 
