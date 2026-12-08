@@ -28,13 +28,14 @@ class ArticuloInventarioSerializer(serializers.ModelSerializer):
     )
     unit = serializers.CharField(source="unidad_medida", max_length=20)
     location = serializers.CharField(source="ubicacion_bodega", max_length=60)
+    active = serializers.BooleanField(source="activo", required=False, default=True)
     image = serializers.FileField(write_only=True, required=False)
 
     class Meta:
         model = Articulo
         fields = [
             "id", "sku", "name", "category", "categoryId", "stock",
-            "minimumStock", "unit", "location", "image",
+            "minimumStock", "unit", "location", "active", "image",
         ]
 
     def validate_image(self, value):
@@ -44,9 +45,32 @@ class ArticuloInventarioSerializer(serializers.ModelSerializer):
 
 
 class CategoriaInventarioSerializer(serializers.ModelSerializer):
-    id = serializers.CharField(source="id_categoria")
-    name = serializers.CharField(source="nombre")
+    id = serializers.CharField(source="id_categoria", read_only=True)
+    name = serializers.CharField(
+        source="nombre",
+        max_length=80,
+        validators=[
+            UniqueValidator(
+                queryset=Categoria.objects.all(),
+                message="Ya existe una categoría con este nombre.",
+            )
+        ],
+    )
+    codigoPrefijo = serializers.CharField(
+        source="codigo_prefijo",
+        max_length=10,
+        validators=[
+            UniqueValidator(
+                queryset=Categoria.objects.all(),
+                message="Ya existe una categoría con este prefijo.",
+            )
+        ],
+    )
+    descripcion = serializers.CharField(
+        max_length=200, required=False, allow_blank=True, allow_null=True
+    )
+    active = serializers.BooleanField(source="activo", required=False, default=True)
 
     class Meta:
         model = Categoria
-        fields = ["id", "name"]
+        fields = ["id", "name", "codigoPrefijo", "descripcion", "active"]
