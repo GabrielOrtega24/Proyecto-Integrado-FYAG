@@ -18,6 +18,8 @@ def validar_rut_chileno(rut_raw: str) -> str:
         raise serializers.ValidationError("Formato de RUT chileno inválido.")
 
     cuerpo, dv_ingresado = rut_limpio[:-1], rut_limpio[-1]
+    if not cuerpo.isdigit():
+        raise serializers.ValidationError("Formato de RUT chileno inválido.")
     suma = 0
     multiplo = 2
     for digito in reversed(cuerpo):

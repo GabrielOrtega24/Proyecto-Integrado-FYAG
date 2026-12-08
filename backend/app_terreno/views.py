@@ -1,6 +1,7 @@
 from django.db.models import Q
+from django.http import HttpResponse
 from rest_framework import generics, status
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -28,6 +29,7 @@ from .serializers import (
     SubidaEvidenciaSerializer,
 )
 from .services import adjuntar_evidencia_hoja, registrar_o_sincronizar_hoja_servicio
+from .comprobante import despachar_comprobante, generar_comprobante_pdf
 
 
 class MisObrasTecnicoView(generics.ListAPIView):
@@ -195,13 +197,52 @@ class SubirEvidenciaView(APIView):
     def post(self, request, id_hoja: int):
         serializer = SubidaEvidenciaSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        datos = dict(serializer.validated_data)
+        email_cliente = datos.pop("email_cliente", "")
         evidencia = adjuntar_evidencia_hoja(
             usuario=request.user,
             id_hoja_servicio=id_hoja,
             ip_origen=request.META.get("REMOTE_ADDR"),
-            **serializer.validated_data,
+            **datos,
         )
+        if evidencia.tipo_evidencia == "FIRMA_PNG":
+            despachar_comprobante(evidencia.hoja_servicio, email_cliente=email_cliente)
         return Response(EvidenciaDetalleSerializer(evidencia).data, status=status.HTTP_201_CREATED)
+
+
+class HojaServicioComprobanteView(APIView):
+    """GET /api/v1/field/sheets/<id_hoja>/receipt/ — Comprobante PDF de la hoja firmada."""
+
+    permission_classes = [ProhibirBorradoFisicoPermission, RBACPorRolPermission]
+    roles_permitidos = (ROL_TECNICO, ROL_SUPERVISOR, ROL_ADMIN_GENERAL, ROL_CONSULTA)
+
+    def get(self, request, id_hoja: int):
+        try:
+            hoja = (
+                HojaServicio.objects.select_related("obra", "obra__cliente", "tecnico")
+                .prefetch_related("consumos__articulo", "checklists", "evidencias")
+                .get(pk=id_hoja)
+            )
+        except HojaServicio.DoesNotExist as error:
+            raise NotFound("La hoja de servicio no existe.") from error
+
+        rol_usuario = request.user.rol.nombre_rol
+        if rol_usuario == ROL_TECNICO and hoja.tecnico_id != request.user.pk:
+            raise PermissionDenied("Solo puede consultar sus propias hojas de servicio.")
+        if rol_usuario == ROL_SUPERVISOR and hoja.obra.supervisor_id != request.user.pk:
+            raise PermissionDenied("Solo puede consultar hojas de servicio de sus propias obras.")
+
+        if not hoja.evidencias.filter(tipo_evidencia="FIRMA_PNG").exists():
+            raise ValidationError(
+                {"detail": "La hoja de servicio aún no tiene firma del cliente."}
+            )
+
+        pdf = generar_comprobante_pdf(hoja)
+        respuesta = HttpResponse(pdf, content_type="application/pdf")
+        respuesta["Content-Disposition"] = (
+            f'attachment; filename="comprobante-hoja-{hoja.pk}.pdf"'
+        )
+        return respuesta
 
 
 class DiscrepanciasStockView(generics.ListAPIView):

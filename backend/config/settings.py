@@ -161,6 +161,25 @@ _raw_cors = os.getenv(
 CORS_ALLOWED_ORIGINS = [o.strip() for o in _raw_cors.split(",") if o.strip()]
 CORS_ALLOW_CREDENTIALS = True
 
+# Correo saliente (CU-12: despacho del comprobante de hoja de servicio firmada).
+# En desarrollo escribe en consola; en producción usa SMTP para no volcar el PDF
+# firmado (RUT y firma del cliente) en los logs. Se configura por entorno.
+EMAIL_BACKEND = os.getenv("EMAIL_BACKEND") or (
+    "django.core.mail.backends.console.EmailBackend"
+    if DEBUG or TESTING
+    else "django.core.mail.backends.smtp.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@fyag.cl")
+EMAIL_HOST = os.getenv("EMAIL_HOST", "")
+try:
+    EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
+except ValueError:
+    EMAIL_PORT = 587
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").lower() in ("1", "true", "yes")
+
+
 # Cabeceras de seguridad en producción (HTTPS / TLS 1.3 en Render)
 if not DEBUG and not TESTING:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
