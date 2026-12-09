@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .inventario_fisico import (
+    AprobarAjusteInventarioView,
     CerrarInventarioFisicoView,
     ConteoArticuloView,
     InventarioFisicoDetailView,
@@ -27,6 +28,11 @@ urlpatterns = [
     ),
     path(
         "physical-counts/<int:pk>/close/", CerrarInventarioFisicoView.as_view(), name="inventario-fisico-cierre",
+    ),
+    path(
+        "physical-counts/<int:pk>/items/<int:id_articulo>/adjust/",
+        AprobarAjusteInventarioView.as_view(),
+        name="inventario-fisico-aprobar-ajuste",
     ),
     path("movements/", MovimientoInventarioView.as_view(), name="inventario-movimientos"),
     path("movements/dispatch/", DespachoObraView.as_view(), name="inventario-despacho"),

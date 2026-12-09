@@ -309,6 +309,7 @@ Table detalles_inventario {
   stock_fisico_contado numeric(12,2) [not null]
   diferencia_merma numeric(12,2) [not null]
   ajuste_aplicado boolean [not null, default: false]
+  id_movimiento_ajuste bigint [unique]
 
   indexes {
     (id_inventario, id_articulo) [unique]
@@ -414,6 +415,7 @@ Ref: egresos_obra.id_articulo > articulos.id_articulo [delete: restrict, update:
 Ref: inventarios_fisicos.id_usuario_bodega > usuarios.id_usuario [delete: restrict, update: cascade]
 Ref: detalles_inventario.id_inventario > inventarios_fisicos.id_inventario [delete: restrict, update: cascade]
 Ref: detalles_inventario.id_articulo > articulos.id_articulo [delete: restrict, update: cascade]
+Ref: detalles_inventario.id_movimiento_ajuste - movimientos_cardex.id_movimiento [delete: restrict, update: cascade]
 
 // Terreno y PWA Offline
 Ref: hojas_servicio.id_obra > obras.id_obra [delete: restrict, update: cascade]

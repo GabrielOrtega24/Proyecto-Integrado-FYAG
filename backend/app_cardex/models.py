@@ -149,6 +149,10 @@ class DetalleInventario(models.Model):
     stock_fisico_contado = models.DecimalField(max_digits=12, decimal_places=2)
     diferencia_merma = models.DecimalField(max_digits=12, decimal_places=2)
     ajuste_aplicado = models.BooleanField(default=False)
+    movimiento_ajuste = models.OneToOneField(
+        MovimientoCardex, db_column="id_movimiento_ajuste", null=True, blank=True,
+        on_delete=models.RESTRICT,
+    )
 
     class Meta:
         db_table = "detalles_inventario"

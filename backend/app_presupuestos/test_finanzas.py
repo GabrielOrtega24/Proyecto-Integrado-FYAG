@@ -230,15 +230,17 @@ class CuentasPorPagarTests(FinanzasBaseTests):
             "monto_total": Decimal("1000.00"),
             "estado_pago": "PENDIENTE",
             "estado_documento": "CONFIRMADO",
+            "total_pagado": Decimal("0.00"),
+            "total_notas_credito": Decimal("0.00"),
         }
         data.update(overrides)
         return data
 
     @patch("app_presupuestos.finanzas_services._actualizar_estado_pago_documento")
     @patch("app_presupuestos.finanzas_services._obtener_documento_compra")
-    @patch("app_presupuestos.finanzas_services._documento_es_pagable")
+    @patch("app_presupuestos.finanzas_services._consultar_documentos_por_pagar")
     def test_registrar_pago_parcial(self, mock_pagable, mock_doc, mock_update):
-        mock_pagable.return_value = True
+        mock_pagable.return_value = [self._documento()]
         mock_doc.return_value = self._documento()
         resp = self._pagar(self.finanzas, 1)
         self.assertEqual(resp.status_code, 201)
@@ -248,26 +250,26 @@ class CuentasPorPagarTests(FinanzasBaseTests):
 
     @patch("app_presupuestos.finanzas_services._actualizar_estado_pago_documento")
     @patch("app_presupuestos.finanzas_services._obtener_documento_compra")
-    @patch("app_presupuestos.finanzas_services._documento_es_pagable")
+    @patch("app_presupuestos.finanzas_services._consultar_documentos_por_pagar")
     def test_pago_completo_marca_pagado(self, mock_pagable, mock_doc, mock_update):
-        mock_pagable.return_value = True
+        mock_pagable.return_value = [self._documento()]
         mock_doc.return_value = self._documento()
         resp = self._pagar(self.finanzas, 1, monto_pagado="1000.00")
         self.assertEqual(resp.status_code, 201)
         mock_update.assert_called_once_with(1, "PAGADO")
 
     @patch("app_presupuestos.finanzas_services._obtener_documento_compra")
-    @patch("app_presupuestos.finanzas_services._documento_es_pagable")
+    @patch("app_presupuestos.finanzas_services._consultar_documentos_por_pagar")
     def test_pago_excede_saldo_rechazado(self, mock_pagable, mock_doc):
-        mock_pagable.return_value = True
+        mock_pagable.return_value = [self._documento()]
         mock_doc.return_value = self._documento()
         resp = self._pagar(self.finanzas, 1, monto_pagado="1200.00")
         self.assertEqual(resp.status_code, 400)
 
     @patch("app_presupuestos.finanzas_services._obtener_documento_compra")
-    @patch("app_presupuestos.finanzas_services._documento_es_pagable")
+    @patch("app_presupuestos.finanzas_services._consultar_documentos_por_pagar")
     def test_pago_documento_no_confirmado_rechazado(self, mock_pagable, mock_doc):
-        mock_pagable.return_value = False
+        mock_pagable.return_value = []
         mock_doc.return_value = self._documento(estado_documento="BORRADOR")
         resp = self._pagar(self.finanzas, 1)
         self.assertEqual(resp.status_code, 400)
@@ -286,9 +288,9 @@ class CuentasPorPagarTests(FinanzasBaseTests):
 
     @patch("app_presupuestos.finanzas_services._actualizar_estado_pago_documento")
     @patch("app_presupuestos.finanzas_services._obtener_documento_compra")
-    @patch("app_presupuestos.finanzas_services._documento_es_pagable")
+    @patch("app_presupuestos.finanzas_services._consultar_documentos_por_pagar")
     def test_pago_idempotente_no_duplica(self, mock_pagable, mock_doc, mock_update):
-        mock_pagable.return_value = True
+        mock_pagable.return_value = [self._documento()]
         mock_doc.return_value = self._documento()
         primera = self._pagar(self.finanzas, 1, idempotency_key="pago-k1")
         segunda = self._pagar(self.finanzas, 1, idempotency_key="pago-k1")
@@ -309,6 +311,7 @@ class CuentasPorPagarTests(FinanzasBaseTests):
                 "monto_total": Decimal("1000.00"),
                 "estado_pago": "PARCIAL",
                 "total_pagado": Decimal("400.00"),
+                "total_notas_credito": Decimal("0.00"),
             }
         ]
         self.client.force_authenticate(user=self.finanzas)
@@ -427,6 +430,29 @@ class CxpIntegracionSqliteTests(FinanzasBaseTests):
         self._insertar_documento("FACTURA", "F-3", Decimal("500.00"), referencia=guia_id)
         resp = self._pagar("100.00", id_documento=guia_id)
         self.assertEqual(resp.status_code, 400)
+
+    def test_pago_previo_de_guia_reduce_el_saldo_de_la_factura(self):
+        guia_id = self._insertar_documento("GUIA_DESPACHO", "G-PRE", Decimal("500.00"))
+        self.assertEqual(self._pagar("300.00", id_documento=guia_id).status_code, 201)
+        factura_id = self._insertar_documento(
+            "FACTURA", "F-PRE", Decimal("500.00"), referencia=guia_id,
+        )
+        self.assertEqual(self._pagar("201.00", id_documento=factura_id).status_code, 400)
+        self.assertEqual(self._pagar("200.00", id_documento=factura_id).status_code, 201)
+
+    def test_nota_confirmada_reduce_saldo_y_limita_el_pago(self):
+        self._insertar_documento(
+            "NOTA_CREDITO", "NC-1", Decimal("400.00"), referencia=self.id_documento,
+        )
+        self.client.force_authenticate(user=self.finanzas)
+        respuesta = self.client.get(reverse("finanzas-cuentas-por-pagar"))
+        self.assertEqual(respuesta.status_code, 200)
+        fila = next(x for x in respuesta.json() if x["id_documento_compra"] == self.id_documento)
+        self.assertEqual(fila["total_notas_credito"], "400.00")
+        self.assertEqual(fila["saldo_pendiente"], "600.00")
+        self.assertEqual(self._pagar("600.01").status_code, 400)
+        self.assertEqual(self._pagar("600.00").status_code, 201)
+        self.assertEqual(self._estado_pago_actual(), "PAGADO")
 
     def test_pagar_guia_no_facturada_permitido(self):
         guia_id = self._insertar_documento("GUIA_DESPACHO", "G-3", Decimal("500.00"))

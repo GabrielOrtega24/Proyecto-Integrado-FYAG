@@ -25,6 +25,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 
 from app_auditoria.services import registrar_bitacora_inmutable
+from app_compras.guias import conciliacion_habilitada
 from app_obras.models import Obra
 
 from .models import Pago
@@ -52,37 +53,6 @@ def validar_monto_abono(monto: Decimal, saldo: Decimal) -> None:
         raise serializers.ValidationError(
             {"monto_pagado": f"El monto excede el saldo pendiente ({saldo})."}
         )
-
-
-# --- Regla única de pagabilidad de documentos de compra (CxP) --------------
-
-
-def _filtro_documento_pagable(alias: str = "d") -> str:
-    """Predicado SQL único de "documento de compra pagable" para CxP.
-
-    Lo comparten el listado y el registro de abonos para que ambos coincidan.
-    Un documento es pagable cuando está CONFIRMADO, mantiene saldo
-    (PENDIENTE/PARCIAL) y es una FACTURA o BOLETA; una GUÍA de despacho solo es
-    pagable mientras no exista una factura/boleta confirmada que la referencie
-    (`id_documento_referencia`). Así no se cuenta dos veces la misma deuda.
-    """
-
-    return f"""
-        {alias}.estado_documento = 'CONFIRMADO'
-        AND {alias}.estado_pago IN ('PENDIENTE', 'PARCIAL')
-        AND (
-            {alias}.tipo_doc IN ('FACTURA', 'BOLETA')
-            OR (
-                {alias}.tipo_doc = 'GUIA_DESPACHO'
-                AND NOT EXISTS (
-                    SELECT 1 FROM documentos_compra f
-                    WHERE f.id_documento_referencia = {alias}.id_documento_compra
-                      AND f.tipo_doc IN ('FACTURA', 'BOLETA')
-                      AND f.estado_documento = 'CONFIRMADO'
-                )
-            )
-        )
-    """
 
 
 # --- Idempotencia de abonos ------------------------------------------------
@@ -139,13 +109,7 @@ def _crear_pago(**datos) -> tuple[Pago, bool]:
 
 
 def _obtener_documento_compra(id_documento_compra: int) -> Optional[dict]:
-    """Lee la cabecera mínima del documento de compra (tabla sin modelo ORM).
-
-    En PostgreSQL se bloquea la fila (`FOR UPDATE`) para serializar abonos
-    concurrentes; en otros motores (tests SQLite) se omite. La pagabilidad se
-    evalúa aparte con `_documento_es_pagable`, reutilizando la misma regla SQL
-    que el listado de CxP.
-    """
+    """Bloquea la compra contra pagos, conciliaciones y notas de crédito concurrentes."""
     bloqueo = "FOR UPDATE" if connection.vendor == "postgresql" else ""
     with connection.cursor() as cursor:
         cursor.execute(
@@ -162,30 +126,6 @@ def _obtener_documento_compra(id_documento_compra: int) -> Optional[dict]:
     return dict(zip(columnas, fila)) if fila else None
 
 
-def _documento_es_pagable(id_documento_compra: int) -> bool:
-    """Indica si el documento cumple la regla única de pagabilidad (CxP)."""
-    filtro_pagable = _filtro_documento_pagable("d")
-    with connection.cursor() as cursor:
-        cursor.execute(
-            f"""
-            SELECT EXISTS (
-                SELECT 1 FROM documentos_compra AS d
-                WHERE d.id_documento_compra = %s
-                  AND {filtro_pagable}
-            )
-            """,
-            (id_documento_compra,),
-        )
-        return bool(cursor.fetchone()[0])
-
-
-def _total_pagado_proveedor(id_documento_compra: int) -> Decimal:
-    total = Pago.objects.filter(
-        id_documento_compra=id_documento_compra, tipo_flujo="PAGO_PROVEEDOR"
-    ).aggregate(total=Sum("monto_pagado"))["total"]
-    return total or DINERO_CERO
-
-
 def _actualizar_estado_pago_documento(id_documento_compra: int, estado_pago: str) -> None:
     with connection.cursor() as cursor:
         cursor.execute(
@@ -194,41 +134,87 @@ def _actualizar_estado_pago_documento(id_documento_compra: int, estado_pago: str
         )
 
 
-def _consultar_documentos_por_pagar() -> list[dict]:
-    """Documentos de compra pagables con saldo pendiente y su total abonado."""
-    filtro_pagable = _filtro_documento_pagable("d")
+def _consultar_documentos_por_pagar(id_documento_compra: int | None = None) -> list[dict]:
+    """Agrupa los abonos de guías conciliadas y calcula los créditos confirmados."""
+    filtro_compra = "" if id_documento_compra is None else "AND d.id_documento_compra = %s"
+    parametros = () if id_documento_compra is None else (id_documento_compra,)
     with connection.cursor() as cursor:
+        guias_conciliadas = """
+            SELECT CAST(NULL AS INTEGER) AS id_factura, CAST(NULL AS INTEGER) AS id_guia WHERE 1 = 0
+        """
+        if connection.vendor == "postgresql" and conciliacion_habilitada(cursor):
+            guias_conciliadas = """
+                SELECT id_factura, id_guia FROM facturas_guias_compra
+                WHERE conciliada_en IS NOT NULL
+            """
         cursor.execute(
             f"""
+            WITH guias_conciliadas AS (
+                {guias_conciliadas}
+            ), guias_facturadas AS (
+                SELECT id_factura, id_guia FROM guias_conciliadas
+                UNION ALL
+                SELECT MIN(f.id_documento_compra), g.id_documento_compra
+                FROM documentos_compra f
+                JOIN documentos_compra g ON g.id_documento_compra = f.id_documento_referencia
+                    AND g.id_proveedor = f.id_proveedor
+                WHERE f.tipo_doc IN ('FACTURA', 'BOLETA')
+                    AND f.estado_documento = 'CONFIRMADO'
+                    AND g.tipo_doc = 'GUIA_DESPACHO'
+                    AND NOT EXISTS (
+                        SELECT 1 FROM guias_conciliadas k WHERE k.id_guia = g.id_documento_compra
+                    )
+                GROUP BY g.id_documento_compra
+            ), abonos AS (
+                SELECT COALESCE(g.id_factura, pg.id_documento_compra) AS id_compra,
+                       SUM(pg.monto_pagado) AS total_pagado
+                FROM pagos pg
+                LEFT JOIN guias_facturadas g ON g.id_guia = pg.id_documento_compra
+                WHERE pg.tipo_flujo = 'PAGO_PROVEEDOR'
+                GROUP BY COALESCE(g.id_factura, pg.id_documento_compra)
+            ), creditos AS (
+                SELECT id_documento_referencia AS id_compra, id_proveedor,
+                       SUM(monto_total) AS total_notas_credito
+                FROM documentos_compra
+                WHERE tipo_doc = 'NOTA_CREDITO' AND estado_documento = 'CONFIRMADO'
+                GROUP BY id_documento_referencia, id_proveedor
+            )
             SELECT d.id_documento_compra, d.tipo_doc, d.folio_documento,
                    p.razon_social AS proveedor, d.fecha_emision, d.fecha_vencimiento,
-                   d.monto_total, d.estado_pago,
-                   COALESCE(SUM(pg.monto_pagado), 0) AS total_pagado
-            FROM documentos_compra AS d
-            JOIN proveedores AS p USING (id_proveedor)
-            LEFT JOIN pagos AS pg
-                   ON pg.id_documento_compra = d.id_documento_compra
-                  AND pg.tipo_flujo = 'PAGO_PROVEEDOR'
-            WHERE {filtro_pagable}
-            GROUP BY d.id_documento_compra, d.tipo_doc, d.folio_documento, p.razon_social,
-                     d.fecha_emision, d.fecha_vencimiento, d.monto_total, d.estado_pago
+                   d.monto_total, COALESCE(a.total_pagado, 0) AS total_pagado,
+                   COALESCE(c.total_notas_credito, 0) AS total_notas_credito
+            FROM documentos_compra d
+            JOIN proveedores p USING (id_proveedor)
+            LEFT JOIN abonos a ON a.id_compra = d.id_documento_compra
+            LEFT JOIN creditos c ON c.id_compra = d.id_documento_compra
+                AND c.id_proveedor = d.id_proveedor
+            WHERE d.estado_documento = 'CONFIRMADO'
+                AND d.estado_pago IN ('PENDIENTE', 'PARCIAL')
+                AND d.tipo_doc IN ('FACTURA', 'BOLETA', 'GUIA_DESPACHO')
+                AND NOT EXISTS (
+                    SELECT 1 FROM guias_facturadas g WHERE g.id_guia = d.id_documento_compra
+                )
+                {filtro_compra}
             ORDER BY d.fecha_vencimiento NULLS LAST, d.id_documento_compra
-            """
+            """,
+            parametros,
         )
         columnas = [columna[0] for columna in cursor.description]
         return [dict(zip(columnas, fila)) for fila in cursor.fetchall()]
 
 
+def _calcular_saldo_proveedor(fila: dict) -> dict:
+    for campo in ("monto_total", "total_pagado", "total_notas_credito"):
+        fila[campo] = Decimal(str(fila[campo])).quantize(Decimal("0.01"))
+    exigible = fila["monto_total"] - fila["total_notas_credito"]
+    fila["saldo_pendiente"] = exigible - fila["total_pagado"]
+    fila["estado_pago"] = calcular_estado_pago(exigible, fila["total_pagado"])
+    return fila
+
+
 def listar_cuentas_por_pagar() -> list[dict]:
-    """Lista CxP con saldo pendiente calculado."""
-    filas = _consultar_documentos_por_pagar()
-    for fila in filas:
-        monto_total = Decimal(fila["monto_total"])
-        total_pagado = Decimal(fila["total_pagado"])
-        fila["total_pagado"] = total_pagado
-        fila["monto_total"] = monto_total
-        fila["saldo_pendiente"] = monto_total - total_pagado
-    return filas
+    filas = map(_calcular_saldo_proveedor, _consultar_documentos_por_pagar())
+    return [fila for fila in filas if fila["saldo_pendiente"] > DINERO_CERO]
 
 
 @transaction.atomic
@@ -256,20 +242,24 @@ def registrar_pago_proveedor(
     documento = _obtener_documento_compra(id_documento_compra)
     if documento is None:
         raise NotFound("El documento de compra no existe.")
-    if not _documento_es_pagable(id_documento_compra):
+    replay = _obtener_pago_idempotente(
+        idempotency_key,
+        id_documento_compra=id_documento_compra,
+        id_obra=None,
+        monto=monto_pagado,
+    )
+    if replay is not None:
+        return replay
+    cuentas = _consultar_documentos_por_pagar(id_documento_compra)
+    if not cuentas:
         raise serializers.ValidationError(
-            {
-                "id_documento_compra": (
-                    "El documento no es pagable: debe ser una factura o boleta "
-                    "CONFIRMADA con saldo, o una guía de despacho aún no facturada."
-                )
-            }
+            {"id_documento_compra": "La compra no es pagable o ya fue conciliada con una factura."}
         )
 
-    monto_total = Decimal(documento["monto_total"])
-    total_previo = _total_pagado_proveedor(id_documento_compra)
-    saldo = monto_total - total_previo
-    validar_monto_abono(monto_pagado, saldo)
+    cuenta = _calcular_saldo_proveedor(cuentas[0])
+    validar_monto_abono(monto_pagado, cuenta["saldo_pendiente"])
+    monto_total = cuenta["monto_total"] - cuenta["total_notas_credito"]
+    total_previo = cuenta["total_pagado"]
 
     pago, creado = _crear_pago(
         id_documento_compra=id_documento_compra,

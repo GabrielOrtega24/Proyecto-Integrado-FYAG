@@ -76,6 +76,12 @@ class ArticuloFichaView(CatalogoBaseView, generics.RetrieveUpdateAPIView):
     serializer_class = ArticuloInventarioSerializer
     http_method_names = ["get", "patch", "head", "options"]
 
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.request.method == "PATCH":
+            return queryset.select_for_update(of=("self",))
+        return queryset
+
     @transaction.atomic
     def update(self, request, *args, **kwargs):
         return super().update(request, *args, **kwargs)
