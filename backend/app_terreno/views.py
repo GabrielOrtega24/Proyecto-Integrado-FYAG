@@ -206,7 +206,9 @@ class SubirEvidenciaView(APIView):
             **datos,
         )
         if evidencia.tipo_evidencia == "FIRMA_PNG":
-            despachar_comprobante(evidencia.hoja_servicio, email_cliente=email_cliente)
+            despachar_comprobante(
+                evidencia.hoja_servicio, firma=evidencia, email_cliente=email_cliente,
+            )
         return Response(EvidenciaDetalleSerializer(evidencia).data, status=status.HTTP_201_CREATED)
 
 
@@ -231,11 +233,6 @@ class HojaServicioComprobanteView(APIView):
             raise PermissionDenied("Solo puede consultar sus propias hojas de servicio.")
         if rol_usuario == ROL_SUPERVISOR and hoja.obra.supervisor_id != request.user.pk:
             raise PermissionDenied("Solo puede consultar hojas de servicio de sus propias obras.")
-
-        if not hoja.evidencias.filter(tipo_evidencia="FIRMA_PNG").exists():
-            raise ValidationError(
-                {"detail": "La hoja de servicio aún no tiene firma del cliente."}
-            )
 
         pdf = generar_comprobante_pdf(hoja)
         respuesta = HttpResponse(pdf, content_type="application/pdf")

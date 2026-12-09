@@ -223,19 +223,31 @@ class ComprobanteVerificacionTests(TestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertTrue(respuesta.content.startswith(b"%PDF"))
 
-    def test_firma_archivo_ausente_genera_pdf(self):
-        Evidencia.objects.create(
-            hoja_servicio=self.hoja,
-            tipo_evidencia="FIRMA_PNG",
-            s3_object_key_uri="nope/missing.png",
-            hash_sha256_integridad="a" * 64,
-            peso_kb=1,
-            firmante_nombre="Ana",
-            firmante_rut="12345678-5",
+    def test_firma_archivo_ausente_no_emite_comprobante(self):
+        self.api.force_authenticate(user=self.tec)
+        respuesta = self.api.post(
+            f"/api/v1/field/sheets/{self.hoja.pk}/evidence/",
+            {
+                "tipo_evidencia": "FIRMA_PNG",
+                "s3_object_key_uri": "nope/missing.png",
+                "hash_sha256_integridad": "a" * 64,
+                "peso_kb": 1,
+                "firmante_nombre": "Ana",
+                "firmante_rut": "12345678-5",
+                "email_cliente": "cliente@example.test",
+            },
+            format="json",
         )
+        self.assertEqual(respuesta.status_code, 201)
+        self.assertEqual(mail.outbox, [])
+        self.assertEqual(self._get(self.hoja, self.tec).status_code, 400)
+
+    def test_descarga_rechaza_firma_con_hash_distinto(self):
+        self.assertEqual(self._firmar(self.hoja, self.tec).status_code, 201)
+        self.hoja.evidencias.update(hash_sha256_integridad="a" * 64)
         respuesta = self._get(self.hoja, self.tec)
-        self.assertEqual(respuesta.status_code, 200)
-        self.assertTrue(respuesta.content.startswith(b"%PDF"))
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("no coincide", str(respuesta.data))
 
     def test_pdf_markup_escapado_no_rompe(self):
         self.obra.nombre_proyecto = "<b>X</b> & Cia <i>"

@@ -269,9 +269,9 @@ def registrar_o_sincronizar_hoja_servicio(
     return hoja, True
 
 
-def _validar_archivo_evidencia(archivo, tipo_evidencia: str) -> tuple[bytes, str, int]:
+def validar_archivo_evidencia(archivo, tipo_evidencia: str) -> tuple[bytes, str, int]:
     """Valida tamaño, firma mágica MIME (OWASP A10) y calcula SHA-256 del archivo."""
-    contenido = archivo.read()
+    contenido = archivo.read(MAX_EVIDENCIA_BYTES + 1)
     tamano_bytes = len(contenido)
     if tamano_bytes == 0:
         raise serializers.ValidationError({"archivo": "El archivo enviado está vacío."})
@@ -345,7 +345,7 @@ def adjuntar_evidencia_hoja(
         )
 
     if archivo is not None:
-        contenido, sha256_calculado, peso_calculado = _validar_archivo_evidencia(archivo, tipo_evidencia)
+        contenido, sha256_calculado, peso_calculado = validar_archivo_evidencia(archivo, tipo_evidencia)
         ext = {"FOTO_WEBP": "webp", "FIRMA_PNG": "png", "PDF_COMPROBANTE": "pdf"}[tipo_evidencia]
         ruta_relativa = f"obras/{hoja.obra.codigo_obra}/hoja_{hoja.pk}/{uuid.uuid4().hex}.{ext}"
         uri_final = default_storage.save(ruta_relativa, ContentFile(contenido))

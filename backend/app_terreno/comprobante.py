@@ -21,10 +21,13 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from rest_framework.exceptions import ValidationError
+
 from app_auth.models import Usuario
 from app_auth.permissions import ROL_FINANZAS
 
-from .models import HojaServicio
+from .models import Evidencia, HojaServicio
+from .services import validar_archivo_evidencia
 
 logger = logging.getLogger("fyag.correo")
 
@@ -40,8 +43,28 @@ def _fecha(valor) -> str:
     return timezone.localtime(valor).strftime("%d-%m-%Y %H:%M")
 
 
-def generar_comprobante_pdf(hoja: HojaServicio) -> bytes:
-    """Construye el PDF del comprobante para una hoja de servicio."""
+def generar_comprobante_pdf(
+    hoja: HojaServicio, *, firma: Evidencia | None = None,
+) -> bytes:
+    """Construye el comprobante solo a partir de un PNG cuyo hash coincide."""
+    if firma is None:
+        firma = hoja.evidencias.filter(tipo_evidencia="FIRMA_PNG").order_by(
+            "-fecha_subida", "-pk",
+        ).first()
+    if firma is None:
+        raise ValidationError({"detail": "La hoja de servicio aún no tiene firma del cliente."})
+    try:
+        with default_storage.open(firma.s3_object_key_uri, "rb") as archivo:
+            datos_firma, hash_firma, _ = validar_archivo_evidencia(archivo, "FIRMA_PNG")
+            ancho_px, alto_px = ImageReader(BytesIO(datos_firma)).getSize()
+    except Exception as error:
+        logger.warning("No se pudo leer la firma de la hoja %s", hoja.pk, exc_info=True)
+        raise ValidationError(
+            {"detail": "No se pudo verificar el archivo de firma de la hoja."},
+        ) from error
+    if hash_firma != firma.hash_sha256_integridad.lower():
+        raise ValidationError({"detail": "El archivo de firma no coincide con su registro."})
+
     estilos = getSampleStyleSheet()
     estilo_titulo = ParagraphStyle("TituloComprobante", parent=estilos["Title"], fontSize=15, spaceAfter=0)
     estilo_meta = ParagraphStyle(
@@ -200,37 +223,19 @@ def generar_comprobante_pdf(hoja: HojaServicio) -> bytes:
     else:
         elementos.append(Paragraph("Sin evidencias registradas.", estilo_celda))
 
-    firma = hoja.evidencias.filter(tipo_evidencia="FIRMA_PNG").order_by("-fecha_subida").first()
     elementos.append(Paragraph("Firma del cliente", estilo_seccion))
-    if firma is None:
-        elementos.append(Paragraph("La hoja no registra firma del cliente.", estilo_celda))
-    else:
-        elementos.append(
-            Paragraph(
-                f"{_t(firma.firmante_nombre)} — RUT {_t(firma.firmante_rut)} · "
-                f"{_fecha(firma.fecha_subida)}",
-                estilo_celda,
-            )
+    elementos.append(
+        Paragraph(
+            f"{_t(firma.firmante_nombre)} — RUT {_t(firma.firmante_rut)} · "
+            f"{_fecha(firma.fecha_subida)}",
+            estilo_celda,
         )
-        elementos.append(Spacer(1, 3))
-        try:
-            with default_storage.open(firma.s3_object_key_uri, "rb") as archivo:
-                datos_firma = archivo.read()
-            ancho_px, alto_px = ImageReader(BytesIO(datos_firma)).getSize()
-            escala = min((80 * mm) / ancho_px, (40 * mm) / alto_px)
-            elementos.append(
-                Image(BytesIO(datos_firma), width=ancho_px * escala, height=alto_px * escala)
-            )
-        except Exception:
-            logger.warning(
-                "Firma de la hoja %s no accesible en el almacenamiento local", hoja.pk, exc_info=True
-            )
-            elementos.append(
-                Paragraph(
-                    "Firma registrada electrónicamente; el archivo no está disponible en este servidor.",
-                    estilo_celda,
-                )
-            )
+    )
+    elementos.append(Spacer(1, 3))
+    escala = min((80 * mm) / ancho_px, (40 * mm) / alto_px)
+    elementos.append(
+        Image(BytesIO(datos_firma), width=ancho_px * escala, height=alto_px * escala)
+    )
 
     buffer = BytesIO()
     documento = SimpleDocTemplate(
@@ -256,7 +261,9 @@ def destinatarios_finanzas() -> list[str]:
     )
 
 
-def despachar_comprobante(hoja: HojaServicio, *, email_cliente: str | None = None) -> list[str]:
+def despachar_comprobante(
+    hoja: HojaServicio, *, firma: Evidencia, email_cliente: str | None = None,
+) -> list[str]:
     """Envía el comprobante a Finanzas y al cliente. Nunca lanza excepción.
 
     Devuelve la lista de destinatarios efectivos (vacía si no se pudo enviar).
@@ -276,9 +283,8 @@ def despachar_comprobante(hoja: HojaServicio, *, email_cliente: str | None = Non
             .prefetch_related("consumos__articulo", "checklists", "evidencias")
             .get(pk=hoja.pk)
         )
-        pdf = generar_comprobante_pdf(completa)
-        firma = completa.evidencias.filter(tipo_evidencia="FIRMA_PNG").first()
-        firmante = getattr(firma, "firmante_nombre", "el cliente")
+        pdf = generar_comprobante_pdf(completa, firma=firma)
+        firmante = firma.firmante_nombre
         asunto = (
             f"Comprobante de Hoja de Servicio #{hoja.pk} - {hoja.obra.codigo_obra}"
         )
