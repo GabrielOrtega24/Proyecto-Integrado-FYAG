@@ -460,6 +460,8 @@ CREATE TABLE detalles_inventario (
     stock_fisico_contado    NUMERIC(12,2) NOT NULL CHECK (stock_fisico_contado >= 0),
     diferencia_merma        NUMERIC(12,2) NOT NULL,
     ajuste_aplicado         BOOLEAN NOT NULL DEFAULT FALSE,
+    id_movimiento_ajuste    BIGINT UNIQUE REFERENCES movimientos_cardex(id_movimiento)
+                                ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT uq_inventario_articulo UNIQUE (id_inventario, id_articulo)
 );
 

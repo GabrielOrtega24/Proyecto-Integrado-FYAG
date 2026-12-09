@@ -94,3 +94,36 @@ class InventarioFisicoTests(TestCase):
         self.cliente.force_authenticate(user=self.tecnico)
         self.assertEqual(self.cliente.get(self.detalle).status_code, 403)
         self.assertEqual(self.cliente.get(self.lista).status_code, 403)
+
+
+    def test_ajuste_requiere_admin_y_conteo_cerrado_y_es_idempotente(self):
+        ruta = reverse("inventario-fisico-aprobar-ajuste", args=[self.inventario_id, self.articulo.pk])
+        self.cliente.put(self.linea, {"stock_fisico_contado": "10.00"})
+        self.assertEqual(self.cliente.post(ruta, {"motivo": "Diferencia revisada"}).status_code, 403)
+        self.cliente.force_authenticate(user=self.admin)
+        self.assertEqual(self.cliente.post(ruta, {"motivo": "Diferencia revisada"}).status_code, 409)
+        self.cliente.force_authenticate(user=self.bodega)
+        self.assertEqual(self.cliente.post(self.cierre).status_code, 200)
+
+        self.cliente.force_authenticate(user=self.admin)
+        respuesta = self.cliente.post(ruta, {"motivo": "Diferencia revisada"})
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        self.assertTrue(respuesta.data["ajuste_aplicado"])
+        movimiento = MovimientoCardex.objects.get(pk=respuesta.data["id_movimiento_ajuste"])
+        self.assertEqual(movimiento.usuario_id, self.admin.pk)
+        self.assertEqual(movimiento.tipo_movimiento, "AJUSTE_INVENTARIO")
+        self.assertEqual(movimiento.cantidad, Decimal("-2.50"))
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.stock_fisico, Decimal("10.00"))
+        self.assertEqual(self.cliente.post(ruta).data, respuesta.data)
+        self.assertEqual(MovimientoCardex.objects.count(), 1)
+        self.assertEqual(BitacoraAuditoria.objects.filter(accion="APROBAR_AJUSTE_INVENTARIO").count(), 1)
+
+    def test_aprobacion_rechaza_conteo_si_cambio_el_stock_desde_la_captura(self):
+        self.cliente.put(self.linea, {"stock_fisico_contado": "10.00"})
+        self.cliente.post(self.cierre)
+        Articulo.objects.filter(pk=self.articulo.pk).update(stock_fisico=Decimal("9.50"))
+        self.cliente.force_authenticate(user=self.admin)
+        ruta = reverse("inventario-fisico-aprobar-ajuste", args=[self.inventario_id, self.articulo.pk])
+        self.assertEqual(self.cliente.post(ruta, {"motivo": "Diferencia revisada"}).status_code, 409)
+        self.assertFalse(MovimientoCardex.objects.exists())
