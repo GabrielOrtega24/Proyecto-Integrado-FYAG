@@ -21,6 +21,7 @@ from app_auth.permissions import (
 from app_maestros.models import Articulo
 
 from .models import DetalleInventario, InventarioFisico
+from .services import registrar_movimiento_bodega_especial
 
 
 PERMISOS_CUADRATURA = (ProhibirBorradoFisicoPermission, RBACPorRolPermission)
@@ -31,12 +32,14 @@ class DetalleConteoSerializer(serializers.ModelSerializer):
     id_articulo = serializers.IntegerField(source="articulo_id")
     codigo_sku = serializers.CharField(source="articulo.codigo_sku")
     nombre_articulo = serializers.CharField(source="articulo.nombre")
+    id_movimiento_ajuste = serializers.IntegerField(source="movimiento_ajuste_id", read_only=True)
 
     class Meta:
         model = DetalleInventario
         fields = (
             "id_articulo", "codigo_sku", "nombre_articulo",
             "stock_sistema_esperado", "stock_fisico_contado", "diferencia_merma",
+            "ajuste_aplicado", "id_movimiento_ajuste",
         )
 
 
@@ -63,6 +66,10 @@ class CantidadContadaSerializer(serializers.Serializer):
     stock_fisico_contado = serializers.DecimalField(
         max_digits=12, decimal_places=2, min_value=Decimal("0.00")
     )
+
+
+class AjusteInventarioSerializer(serializers.Serializer):
+    motivo = serializers.CharField(max_length=300)
 
 
 def auditar_conteo(request, *, entidad, registro, accion, anterior=None, nuevo):
@@ -189,3 +196,56 @@ class CerrarInventarioFisicoView(APIView):
             nuevo={"estado": inventario.estado, "fecha_cierre": inventario.fecha_cierre.isoformat()},
         )
         return Response(CabeceraInventarioSerializer(inventario).data)
+
+
+
+class AprobarAjusteInventarioView(APIView):
+    permission_classes = PERMISOS_CUADRATURA
+    roles_permitidos = (ROL_ADMIN_GENERAL,)
+
+    @transaction.atomic
+    def post(self, request, pk, id_articulo):
+        inventario = get_object_or_404(InventarioFisico.objects.select_for_update(), pk=pk)
+        detalle = get_object_or_404(inventario.detalles, articulo_id=id_articulo)
+        if detalle.ajuste_aplicado:
+            return Response(DetalleConteoSerializer(detalle).data)
+        if inventario.estado != InventarioFisico.FINALIZADO:
+            return Response(
+                {"detail": "Cierra el conteo antes de ajustar stock."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        if not detalle.diferencia_merma:
+            raise serializers.ValidationError({"detail": "El artículo no tiene diferencias que ajustar."})
+
+        serializer = AjusteInventarioSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        articulo = Articulo.objects.select_for_update().get(pk=id_articulo)
+        if articulo.stock_fisico != detalle.stock_sistema_esperado:
+            return Response(
+                {"detail": "El stock cambió desde el conteo. Registra un nuevo conteo antes de ajustar."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        motivo = serializer.validated_data["motivo"]
+        movimiento = registrar_movimiento_bodega_especial(
+            usuario=request.user,
+            id_articulo=id_articulo,
+            tipo_movimiento="AJUSTE_INVENTARIO",
+            cantidad=detalle.diferencia_merma,
+            motivo=f"Cuadratura #{inventario.pk}: {motivo}",
+            ip_origen=request.META.get("REMOTE_ADDR"),
+        )
+        detalle.movimiento_ajuste = movimiento
+        detalle.ajuste_aplicado = True
+        detalle.save(update_fields=["movimiento_ajuste", "ajuste_aplicado"])
+        auditar_conteo(
+            request, entidad="detalles_inventario", registro=detalle.pk,
+            accion="APROBAR_AJUSTE_INVENTARIO",
+            nuevo={
+                "id_inventario": inventario.pk,
+                "id_movimiento_ajuste": movimiento.pk,
+                "diferencia": str(detalle.diferencia_merma),
+                "motivo": motivo,
+            },
+        )
+        return Response(DetalleConteoSerializer(detalle).data)
