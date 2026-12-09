@@ -8,6 +8,7 @@ correo nunca debe impedir que la firma quede registrada.
 
 import logging
 from io import BytesIO
+from urllib.parse import urlsplit
 from xml.sax.saxutils import escape
 
 from django.conf import settings
@@ -54,7 +55,13 @@ def generar_comprobante_pdf(
     if firma is None:
         raise ValidationError({"detail": "La hoja de servicio aún no tiene firma del cliente."})
     try:
-        with default_storage.open(firma.s3_object_key_uri, "rb") as archivo:
+        referencia = firma.s3_object_key_uri
+        if referencia.startswith("s3://"):
+            uri = urlsplit(referencia)
+            if not settings.EVIDENCIAS_S3_BUCKET or uri.netloc != settings.EVIDENCIAS_S3_BUCKET:
+                raise ValueError("La firma no pertenece al bucket configurado.")
+            referencia = uri.path.lstrip("/")
+        with default_storage.open(referencia, "rb") as archivo:
             datos_firma, hash_firma, _ = validar_archivo_evidencia(archivo, "FIRMA_PNG")
             ancho_px, alto_px = ImageReader(BytesIO(datos_firma)).getSize()
     except Exception as error:
