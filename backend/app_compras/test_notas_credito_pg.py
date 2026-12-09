@@ -109,6 +109,57 @@ class NotasCreditoTests(TestCase):
         self.assertTrue(confirmar_compra(connection.connection, factura, self.finanzas.pk))
         return factura, ids
 
+    def test_iva_sobre_neto_descuenta_total_en_cuentas_por_pagar(self):
+        cuentas = reverse("finanzas-cuentas-por-pagar")
+
+        def saldo():
+            respuesta = self.cliente.get(cuentas)
+            self.assertEqual(respuesta.status_code, 200, respuesta.data)
+            fila = next(item for item in respuesta.data if item["id_documento_compra"] == 3)
+            return Decimal(fila["saldo_pendiente"])
+
+        saldo_inicial = saldo()
+        respuesta = self.cliente.post(self.notas, self.datos(), format="json")
+        self.assertEqual(respuesta.status_code, 201, respuesta.data)
+        nota = respuesta.data
+        self.assertEqual(nota["monto_neto_final"], "1462973.40")
+        self.assertEqual(nota["valor_devolucion"], nota["monto_neto_final"])
+        self.assertEqual(nota["monto_iva_total"], "277964.95")
+        self.assertEqual(nota["monto_total"], "1740938.35")
+        self.assertEqual(saldo(), saldo_inicial)
+
+        id_nota = nota["id_documento_compra"]
+        # Simula un borrador guardado por la versión anterior.
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE documentos_compra
+                SET monto_iva_total = 0, monto_total = monto_neto_final
+                WHERE id_documento_compra = %s
+                """,
+                (id_nota,),
+            )
+        confirmar = reverse("compras-confirmar-nota-credito", args=[id_nota])
+        self.assertEqual(self.cliente.post(confirmar).status_code, 200)
+        self.assertEqual(saldo(), saldo_inicial - Decimal(nota["monto_total"]))
+        self.assertFalse(self.cliente.post(confirmar).data["aplicada"])
+
+        registradas = self.cliente.get(self.notas).data
+        guardada = next(item for item in registradas if item["id_documento_compra"] == id_nota)
+        for campo in ("monto_neto_final", "monto_iva_total", "monto_total"):
+            self.assertEqual(guardada[campo], nota[campo])
+
+    def test_nota_de_factura_sin_iva_conserva_el_monto_neto(self):
+        factura_id, (linea_id,) = self.crear_factura([(1, Decimal("1000.00"))])
+        respuesta = self.cliente.post(
+            self.notas, self.datos(id_factura=factura_id, cantidades=((linea_id, "1.00"),)),
+            format="json",
+        )
+        self.assertEqual(respuesta.status_code, 201, respuesta.data)
+        self.assertEqual(respuesta.data["monto_iva_total"], "0.00")
+        self.assertEqual(respuesta.data["monto_total"], "1000.00")
+        self.assertEqual(respuesta.data["monto_total"], respuesta.data["monto_neto_final"])
+
     def test_reversa_parcial_a_costo_original_y_migracion_repetible(self):
         with connection.cursor() as cursor:
             cursor.execute(SQL_NOTAS)

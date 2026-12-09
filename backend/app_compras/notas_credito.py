@@ -2,6 +2,8 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from psycopg.rows import dict_row
 
+from .borradores import IVA_COMPRA_AFECTA
+
 
 CENTAVOS = Decimal("0.01")
 LIMITE_COSTO = Decimal("9999999999.99")
@@ -30,7 +32,7 @@ def _factura_confirmada(cursor, id_factura):
     # La retención no bloquea las referencias FK que adquiere una reversa operativa.
     cursor.execute(
         """
-        SELECT id_documento_compra, id_proveedor, fecha_emision
+        SELECT id_documento_compra, id_proveedor, fecha_emision, monto_iva_total
         FROM documentos_compra
         WHERE id_documento_compra = %s AND tipo_doc = 'FACTURA'
           AND estado_documento = 'CONFIRMADO'
@@ -117,6 +119,15 @@ def lineas_devolvibles(conexion, id_factura):
         return resultado
 
 
+def _calcular_total_nota(neto, factura):
+    tasa = IVA_COMPRA_AFECTA if factura["monto_iva_total"] > 0 else Decimal("0")
+    iva = (neto * tasa).quantize(CENTAVOS, rounding=ROUND_HALF_UP)
+    total = neto + iva
+    if total > LIMITE_TOTAL:
+        raise ValueError("El total de la devolución supera la precisión admitida.")
+    return iva, total
+
+
 def crear_nota_credito(conexion, datos, id_usuario):
     with conexion.transaction(), conexion.cursor(row_factory=dict_row) as cursor:
         _comprobar_finanzas(cursor, id_usuario)
@@ -125,7 +136,7 @@ def crear_nota_credito(conexion, datos, id_usuario):
             raise ValueError("La fecha de la nota no puede ser anterior a la factura.")
         originales = _lineas_factura(cursor, datos["id_factura"])
         lineas = []
-        valor_total = Decimal("0")
+        neto = Decimal("0.00")
         for entrada in datos["lineas"]:
             origen = originales.get(entrada["id_linea_factura"])
             cantidad = entrada["cantidad"]
@@ -133,24 +144,24 @@ def crear_nota_credito(conexion, datos, id_usuario):
             if cantidad + _cantidad_devuelta(cursor, origen) > origen["cantidad"]:
                 raise ValueError("La devolución supera el saldo de la línea original.")
             importe = (cantidad * origen["costo_unitario_tasado"]).quantize(CENTAVOS, rounding=ROUND_HALF_UP)
-            valor_total += importe
+            neto += importe
             lineas.append((origen, cantidad, importe))
 
-        if valor_total > LIMITE_TOTAL:
-            raise ValueError("El valor de la devolución supera la precisión admitida.")
+        iva, total = _calcular_total_nota(neto, factura)
 
         cursor.execute(
             """
             INSERT INTO documentos_compra (
                 id_proveedor, id_usuario_creador, id_documento_referencia, tipo_doc,
                 folio_documento, fecha_emision, subtotal_neto, monto_neto_final,
-                monto_total, estado_pago, observaciones
-            ) VALUES (%s, %s, %s, 'NOTA_CREDITO', %s, %s, %s, %s, %s, 'ANULADO', %s)
-            RETURNING id_documento_compra, estado_documento
+                monto_iva_total, monto_total, estado_pago, observaciones
+            ) VALUES (%s, %s, %s, 'NOTA_CREDITO', %s, %s, %s, %s, %s, %s, 'ANULADO', %s)
+            RETURNING id_documento_compra, estado_documento, monto_neto_final,
+                      monto_iva_total, monto_total
             """,
             (
                 factura["id_proveedor"], id_usuario, datos["id_factura"], datos["folio_documento"],
-                datos["fecha_emision"], valor_total, valor_total, valor_total, datos["motivo"],
+                datos["fecha_emision"], neto, neto, iva, total, datos["motivo"],
             ),
         )
         nota = cursor.fetchone()
@@ -177,7 +188,7 @@ def crear_nota_credito(conexion, datos, id_usuario):
                 (id_linea_credito, origen["id_linea_factura"]),
             )
 
-        return {**nota, "valor_devolucion": valor_total}
+        return {**nota, "valor_devolucion": neto}
 
 
 def confirmar_nota_credito(conexion, id_nota, id_usuario):
@@ -185,7 +196,8 @@ def confirmar_nota_credito(conexion, id_nota, id_usuario):
         _comprobar_finanzas(cursor, id_usuario)
         cursor.execute(
             """
-            SELECT estado_documento, id_documento_referencia AS id_factura, id_proveedor, observaciones
+            SELECT estado_documento, id_documento_referencia AS id_factura, id_proveedor,
+                   observaciones, monto_neto_final
             FROM documentos_compra
             WHERE id_documento_compra = %s AND tipo_doc = 'NOTA_CREDITO'
             FOR UPDATE
@@ -203,6 +215,7 @@ def confirmar_nota_credito(conexion, id_nota, id_usuario):
         factura = _factura_confirmada(cursor, nota["id_factura"])
         if nota["id_proveedor"] != factura["id_proveedor"]:
             raise ValueError("El proveedor de la nota debe coincidir con la factura.")
+        iva, total = _calcular_total_nota(nota["monto_neto_final"], factura)
         originales = _lineas_factura(cursor, nota["id_factura"])
         cursor.execute(
             """
@@ -313,10 +326,11 @@ def confirmar_nota_credito(conexion, id_nota, id_usuario):
             """
             UPDATE documentos_compra
             SET estado_documento = 'CONFIRMADO', reversa_nc_aplicada = TRUE,
-                id_confirmador_nc = %s, fecha_confirmacion_nc = CURRENT_TIMESTAMP
+                id_confirmador_nc = %s, fecha_confirmacion_nc = CURRENT_TIMESTAMP,
+                monto_iva_total = %s, monto_total = %s
             WHERE id_documento_compra = %s
             """,
-            (id_usuario, id_nota),
+            (id_usuario, iva, total, id_nota),
         )
         cursor.execute(
             """
@@ -341,7 +355,8 @@ def listar_notas_credito(cursor):
         SELECT n.id_documento_compra, n.id_documento_referencia AS id_factura,
                n.folio_documento, n.fecha_emision, n.estado_documento,
                n.id_usuario_creador, n.id_confirmador_nc, n.fecha_confirmacion_nc,
-               n.monto_neto_final AS valor_devolucion, n.observaciones AS motivo
+               n.monto_neto_final AS valor_devolucion, n.monto_neto_final,
+               n.monto_iva_total, n.monto_total, n.observaciones AS motivo
         FROM documentos_compra AS n WHERE n.tipo_doc = 'NOTA_CREDITO'
         ORDER BY n.id_documento_compra DESC LIMIT 50
         """

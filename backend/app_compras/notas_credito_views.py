@@ -64,6 +64,9 @@ class NotaCreditoResumenSerializer(serializers.Serializer):
     id_confirmador_nc = serializers.IntegerField(required=False, allow_null=True)
     fecha_confirmacion_nc = serializers.DateTimeField(required=False, allow_null=True)
     valor_devolucion = serializers.DecimalField(max_digits=14, decimal_places=2)
+    monto_neto_final = serializers.DecimalField(max_digits=14, decimal_places=2)
+    monto_iva_total = serializers.DecimalField(max_digits=14, decimal_places=2)
+    monto_total = serializers.DecimalField(max_digits=14, decimal_places=2)
     motivo = serializers.CharField(required=False, allow_null=True)
 
 
