@@ -28,6 +28,10 @@ Contraseña unificada para pruebas funcionales y QA: **`Fyag2026!`**
 
 - Configura SMTP mediante las variables `EMAIL_*` y `DEFAULT_FROM_EMAIL`. Para el resumen programado de Finanzas, configura un programador del entorno que ejecute `python manage.py enviar_alertas_dashboard --dias 7` desde `backend` con las mismas variables del servicio web. Elige la frecuencia y hora con el equipo y valida un envío de prueba.
 
+## Frontend web y PWA
+
+Consulta la [guía del frontend](frontend/README.md) para conectarlo a la API local o al backend desplegado.
+
 ## Arranque local del backend en Windows
 
 Usa una instalación local de PostgreSQL 16 con las herramientas de línea de comandos y Python 3.12. Ejecuta los bloques en CMD desde la raíz del repositorio, salvo donde se indique lo contrario.
@@ -53,7 +57,7 @@ Vuelve a CMD y carga el esquema, los datos de ejemplo y la actualización del hi
 
 ```bat
 set "PGCLIENTENCODING=UTF8"
-psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U fyag_local -d fyag_local -W -f database/01_schema_ddl.sql -f database/02_seed_data.sql -f database/04_actualizar_historial_compras.sql
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U fyag_local -d fyag_local -W -f database/01_schema_ddl.sql -f database/02_seed_data.sql -f database/04_actualizar_historial_compras.sql -f database/05_notas_credito.sql -f database/06_conciliar_guias.sql
 ```
 
 Si tu instancia usa otro puerto o base, reemplaza el valor correspondiente también en la URL de Django.
