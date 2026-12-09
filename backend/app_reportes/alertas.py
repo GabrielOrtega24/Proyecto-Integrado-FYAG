@@ -332,7 +332,7 @@ def enviar_alertas(*, usuario=None, dias: int = DIAS_POR_DEFECTO, ip_origen=None
         entidad_afectada="alertas",
         id_registro_afectado="0",
         accion="ENVIAR_ALERTAS",
-        motivo="Despacho manual de alertas del dashboard gerencial",
+        motivo="Despacho manual de alertas" if usuario else "Despacho programado de alertas",
         valor_nuevo={
             "destinatarios": destinatarios,
             "dias": dias,
