@@ -126,6 +126,24 @@ class ReportesBaseTests(TestCase):
 
 
 class ExportacionFormatosTests(ReportesBaseTests):
+    def test_rentabilidad_distingue_presupuesto_costos_y_cobros(self):
+        self.obra.costo_acumulado_real = Decimal("275.00")
+        self.obra.save(update_fields=["costo_acumulado_real"])
+        self.client.force_authenticate(user=self.finanzas)
+        respuesta = self.client.get(url("rentabilidad", obra=self.obra.codigo_obra))
+        self.assertEqual(respuesta.status_code, 200, respuesta.content[:200])
+        fila = next(fila for fila in self._filas_xlsx(respuesta) if self.obra.codigo_obra in fila)
+        self.assertEqual(fila[4:8], [1000, 275, 725, 500])
+
+    def test_cuadratura_exporta_incluso_lineas_sin_diferencias(self):
+        self.client.force_authenticate(user=self.admin)
+        respuesta = self.client.get(url("cuadraturas"))
+        self.assertEqual(respuesta.status_code, 200, respuesta.content[:200])
+        self.assertIn(self.articulo_sin.codigo_sku, self._valores(respuesta))
+        pdf = self.client.get(url("cuadraturas", format="pdf"))
+        self.assertEqual(pdf.status_code, 200)
+        self.assertTrue(pdf.content.startswith(b"%PDF"))
+
     def test_operativo_xlsx_devuelve_archivo(self):
         self.client.force_authenticate(user=self.admin)
         res = self.client.get(url("operativo", format="xlsx"))

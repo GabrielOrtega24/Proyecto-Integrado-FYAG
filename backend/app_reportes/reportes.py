@@ -1,4 +1,4 @@
-"""CU-15 — Informes operativos, financieros y de mermas (XLSX / PDF).
+"""CU-15 — Exportación de informes a XLSX y PDF.
 
 Cada informe se construye como una lista de secciones (título, encabezados y
 filas). El mismo conjunto de datos se renderiza a Excel (una hoja por sección)
@@ -12,7 +12,7 @@ from io import BytesIO
 import re
 from xml.sax.saxutils import escape
 
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.styles import Font
@@ -23,12 +23,11 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, TableStyle
 
-from app_cardex.models import DetalleInventario
+from app_cardex.models import DetalleInventario, InventarioFisico
 from app_obras.models import Obra
 from app_presupuestos.models import Pago
 from app_terreno.models import HojaServicio
 
-TIPOS_REPORTE = ("operativo", "financiero", "mermas")
 FORMATOS = ("xlsx", "pdf")
 
 CONTENT_TYPES = {
@@ -310,12 +309,39 @@ def generar_financiero(filtros: FiltrosReporte) -> list[SeccionReporte]:
 # --------------------------------------------------------------------------- #
 # Informe de mermas
 # --------------------------------------------------------------------------- #
-def generar_mermas(filtros: FiltrosReporte) -> list[SeccionReporte]:
+def generar_rentabilidad(filtros: FiltrosReporte) -> list[SeccionReporte]:
+    """Usa el costo operativo acumulado y presenta el cobro por separado."""
+    obras = _obras_queryset(filtros)
+    cobros = dict(
+        Pago.objects.filter(tipo_flujo="COBRO_CLIENTE", obra_id__in=obras.order_by().values("pk"))
+        .order_by().values("obra_id").annotate(total=Sum("monto_pagado"))
+        .values_list("obra_id", "total")
+    )
+    encabezados = [
+        "Código obra", "Proyecto", "Cliente", "Estado", "Presupuesto asignado",
+        "Costo operativo registrado", "Margen estimado sobre presupuesto", "Cobros registrados",
+    ]
+    filas = [
+        [
+            obra.codigo_obra, obra.nombre_proyecto, obra.cliente.razon_social,
+            obra.get_estado_actual_display(), obra.presupuesto_asignado, obra.costo_acumulado_real,
+            obra.presupuesto_asignado - obra.costo_acumulado_real if obra.presupuesto_asignado else None,
+            _decimal(cobros.get(obra.pk)),
+        ]
+        for obra in obras
+    ]
+    return [SeccionReporte("Rentabilidad", encabezados, filas)]
+
+
+def _generar_informe_conteos(filtros: FiltrosReporte, *, cuadraturas: bool) -> list[SeccionReporte]:
     qs = (
         DetalleInventario.objects.select_related("inventario", "inventario__usuario_bodega", "articulo", "articulo__categoria")
-        .exclude(diferencia_merma=0)
         .order_by("-inventario__fecha_cierre", "articulo__codigo_sku")
     )
+    if cuadraturas:
+        qs = qs.filter(inventario__estado=InventarioFisico.FINALIZADO)
+    else:
+        qs = qs.exclude(diferencia_merma=0)
     if filtros.desde:
         qs = qs.filter(inventario__fecha_cierre__date__gte=filtros.desde)
     if filtros.hasta:
@@ -334,6 +360,7 @@ def generar_mermas(filtros: FiltrosReporte) -> list[SeccionReporte]:
         "Stock contado",
         "Diferencia",
         "Ajuste aplicado",
+        "Movimiento de ajuste",
     ]
     filas = [
         [
@@ -347,22 +374,36 @@ def generar_mermas(filtros: FiltrosReporte) -> list[SeccionReporte]:
             _decimal(detalle.stock_fisico_contado),
             _decimal(detalle.diferencia_merma),
             "Sí" if detalle.ajuste_aplicado else "No",
+            detalle.movimiento_ajuste_id,
         ]
         for detalle in qs
     ]
-    return [SeccionReporte("Mermas", encabezados, filas)]
+    return [SeccionReporte("Cuadraturas" if cuadraturas else "Mermas", encabezados, filas)]
+
+
+def generar_mermas(filtros: FiltrosReporte) -> list[SeccionReporte]:
+    return _generar_informe_conteos(filtros, cuadraturas=False)
+
+
+def generar_cuadraturas(filtros: FiltrosReporte) -> list[SeccionReporte]:
+    return _generar_informe_conteos(filtros, cuadraturas=True)
 
 
 GENERADORES = {
     "operativo": generar_operativo,
     "financiero": generar_financiero,
     "mermas": generar_mermas,
+    "cuadraturas": generar_cuadraturas,
+    "rentabilidad": generar_rentabilidad,
 }
+TIPOS_REPORTE = tuple(GENERADORES)
 
 TITULOS = {
     "operativo": "Informe operativo de obras y servicios",
     "financiero": "Informe financiero de movimientos de caja",
     "mermas": "Informe de mermas y ajustes de inventario",
+    "cuadraturas": "Informe de cuadraturas físicas cerradas",
+    "rentabilidad": "Informe de rentabilidad estimada por obra",
 }
 
 
