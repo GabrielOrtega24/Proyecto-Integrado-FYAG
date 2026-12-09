@@ -65,6 +65,21 @@ class CatalogoBaseTests(TestCase):
 
 
 class ArticuloTests(CatalogoBaseTests):
+    def test_edicion_de_ficha_no_reescribe_stock_desde_una_lectura_anterior(self):
+        from .inventario import ArticuloInventarioSerializer
+
+        serializer = ArticuloInventarioSerializer(
+            self.articulo, data={"location": "B-2"}, partial=True,
+        )
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        Articulo.objects.filter(pk=self.articulo.pk).update(stock_fisico=Decimal("8.00"))
+
+        serializer.save()
+
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.ubicacion_bodega, "B-2")
+        self.assertEqual(self.articulo.stock_fisico, Decimal("8.00"))
+
     def test_crear_y_editar_articulo_con_auditoria(self):
         alta = self.api.post(
             self.items,
