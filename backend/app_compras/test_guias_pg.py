@@ -174,6 +174,24 @@ class GuiasDespachoTests(TestCase):
         )
         self.assertEqual(otra_factura.status_code, 409, otra_factura.data)
 
+    def test_cuentas_por_pagar_conserva_el_abono_de_la_guia_conciliada(self):
+        id_guia = self.crear_guia("GUIA-ABONADA")
+        self.confirmar_una_vez(id_guia)
+        pago_guia = reverse("finanzas-pago-proveedor", args=[id_guia])
+        datos_pago = {"monto_pagado": "300.00", "medio_pago": "TRANSFERENCIA"}
+        self.assertEqual(self.cliente.post(pago_guia, datos_pago, format="json").status_code, 201)
+        factura = self.crear_documento("FACTURA-ABONADA", tipo_doc="FACTURA", ids_guias=[id_guia])
+        self.assertEqual(factura.status_code, 201, factura.data)
+        id_factura = factura.data["id_documento_compra"]
+        self.confirmar_una_vez(id_factura)
+
+        listado = self.cliente.get(reverse("finanzas-cuentas-por-pagar"))
+        self.assertEqual(listado.status_code, 200, listado.data)
+        cuentas = {fila["id_documento_compra"]: fila for fila in listado.data}
+        self.assertNotIn(id_guia, cuentas)
+        self.assertEqual(cuentas[id_factura]["total_pagado"], "300.00")
+        self.assertEqual(self.cliente.post(pago_guia, datos_pago, format="json").status_code, 400)
+
     def test_rechaza_guias_de_otro_proveedor_o_con_cantidades_y_costos_distintos(self):
         id_guia = self.crear_guia("GUIA-VALIDACION")
         borrador = self.crear_guia("GUIA-SIN-CONFIRMAR")

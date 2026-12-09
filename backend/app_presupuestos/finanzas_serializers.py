@@ -42,6 +42,7 @@ class CuentaPorPagarSerializer(serializers.Serializer):
     fecha_emision = serializers.DateField(allow_null=True)
     fecha_vencimiento = serializers.DateField(allow_null=True)
     monto_total = serializers.DecimalField(max_digits=14, decimal_places=2)
+    total_notas_credito = serializers.DecimalField(max_digits=14, decimal_places=2)
     total_pagado = serializers.DecimalField(max_digits=14, decimal_places=2)
     saldo_pendiente = serializers.DecimalField(max_digits=14, decimal_places=2)
     estado_pago = serializers.CharField()
