@@ -110,3 +110,8 @@ set "DEBUG=True"
 set "ALLOWED_HOSTS=localhost,127.0.0.1,testserver"
 ..\.venv\Scripts\python.exe -c "import os, unittest, django; os.environ['DJANGO_SETTINGS_MODULE'] = 'config.settings'; django.setup(); unittest.main(module=None, argv=['unittest', 'app_compras.test_confirmacion', 'app_compras.test_historial_precios'], verbosity=2)"
 ```
+
+
+## Backend en el entorno compartido
+
+- Ejecuta los scripts de actualización SQL de Compras (`04`, `05` y `06`) sobre la base compartida según su versión y luego `python manage.py migrate --noinput` desde `backend`. Las migraciones agregan la clave de idempotencia a las tablas de pagos existentes.

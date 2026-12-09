@@ -98,3 +98,28 @@ class Proveedor(models.Model):
     class Meta:
         db_table = "proveedores"
         managed = getattr(settings, "TESTING", False)
+
+
+
+class Contacto(models.Model):
+    TIPOS_CONTACTO = [(tipo, tipo) for tipo in ("COMERCIAL", "PROYECTOS", "FINANZAS", "OTRO")]
+
+    id_contacto = models.AutoField(primary_key=True)
+    cliente = models.ForeignKey(
+        Cliente, db_column="id_cliente", on_delete=models.PROTECT, null=True, blank=True,
+    )
+    proveedor = models.ForeignKey(
+        Proveedor, db_column="id_proveedor", on_delete=models.PROTECT, null=True, blank=True,
+    )
+    tipo_contacto = models.CharField(max_length=40, choices=TIPOS_CONTACTO)
+    nombre_contacto = models.CharField(max_length=120)
+    rut_contacto = models.CharField(max_length=12, null=True, blank=True)
+    cargo = models.CharField(max_length=80)
+    email = models.EmailField(max_length=120)
+    telefono = models.CharField(max_length=30, null=True, blank=True)
+    es_principal = models.BooleanField(default=False)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "contactos"
+        managed = getattr(settings, "TESTING", False)

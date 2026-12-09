@@ -38,6 +38,12 @@ class ArticuloInventarioSerializer(serializers.ModelSerializer):
             "minimumStock", "unit", "location", "active", "image",
         ]
 
+    def update(self, instance, validated_data):
+        for campo, valor in validated_data.items():
+            setattr(instance, campo, valor)
+        instance.save(update_fields=validated_data.keys())
+        return instance
+
     def validate_image(self, value):
         raise serializers.ValidationError(
             "El catálogo todavía no admite almacenar imágenes de artículos."
