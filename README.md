@@ -81,6 +81,10 @@ python manage.py runserver 127.0.0.1:8000
 
 Abre `http://127.0.0.1:8000/api/v1/health/` y comprueba que `database_vendor` sea `postgresql` y `database_connected` sea `true`. La cuenta de ejemplo del seed se puede cambiar con `python manage.py changepassword 11111111-1`.
 
+## Exportación de reportes
+
+- `GET /api/v1/reportes/cuadraturas/?format=xlsx` exporta conteos cerrados y enlaza sus ajustes de Cardex. `GET /api/v1/reportes/rentabilidad/?format=xlsx` muestra presupuesto, costo operativo registrado, margen estimado sobre presupuesto y cobros acumulados por obra. Ambos admiten `format=pdf`.
+
 ## Ejecución de Pruebas QA
 ```bash
 cd backend

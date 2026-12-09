@@ -67,7 +67,7 @@ class ResumenOperacionalView(APIView):
 
 
 class ReporteExportacionView(APIView):
-    """CU-15: exporta informes operativos, financieros y de mermas en XLSX/PDF."""
+    """CU-15: exporta los informes en XLSX o PDF."""
 
     permission_classes = [ProhibirBorradoFisicoPermission, RBACPorRolPermission]
     roles_permitidos = (ROL_ADMIN_GENERAL, ROL_FINANZAS, ROL_CONSULTA)
