@@ -181,6 +181,26 @@ EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").lower() in ("1", "true", "yes
 EMAIL_TIMEOUT = 15
 
 
+# Almacenamiento de evidencias. El modo local también admite un volumen persistente.
+MEDIA_ROOT = os.getenv("EVIDENCIAS_MEDIA_ROOT", "")
+EVIDENCIAS_S3_BUCKET = os.getenv("EVIDENCIAS_S3_BUCKET", "").strip()
+if EVIDENCIAS_S3_BUCKET:
+    STORAGES = {
+        "default": {
+            "BACKEND": "storages.backends.s3.S3Storage",
+            "OPTIONS": {
+                "bucket_name": EVIDENCIAS_S3_BUCKET,
+                "endpoint_url": os.getenv("EVIDENCIAS_S3_ENDPOINT") or None,
+                "region_name": os.getenv("AWS_REGION") or None,
+                "default_acl": None,
+                "querystring_auth": True,
+                "file_overwrite": False,
+            },
+        },
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
+
+
 # Cabeceras de seguridad en producción (HTTPS / TLS 1.3 en Render)
 if not DEBUG and not TESTING:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

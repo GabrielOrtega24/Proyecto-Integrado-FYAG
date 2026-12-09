@@ -8,6 +8,10 @@ Sistema ERP Web + Aplicación Móvil PWA para **Frío y Agroindustria SpA (FYAG)
 - **Almacenamiento No Estructurado y Offline**: Bucket privado `fyag-evidencias` (S3-compatible) + `IndexedDB` en PWA Móvil.
 - **URL API Publicada**: `https://proyecto-integrado-fyag.onrender.com/api/v1/health/`
 
+## Almacenamiento de evidencias
+
+- Para conservar fotos y firmas entre despliegues, asigna un volumen persistente a `EVIDENCIAS_MEDIA_ROOT` o configura un bucket privado con `EVIDENCIAS_S3_BUCKET` y sus credenciales. Para un servicio compatible con S3, indica también `EVIDENCIAS_S3_ENDPOINT`. Cuando cambies de almacenamiento, copia las evidencias conservando sus claves y verifica que las hojas existentes puedan generar su comprobante.
+
 ## Credenciales de Prueba (6 Perfiles RBAC)
 Contraseña unificada para pruebas funcionales y QA: **`Fyag2026!`**
 
