@@ -20,6 +20,10 @@ Contraseña unificada para pruebas funcionales y QA: **`Fyag2026!`**
 | Técnico de Terreno (PWA) | `15678901-1` | `/pwa/mis-obras` |
 | Perfil Consulta (Solo Lectura) | `16789012-1` | `/auditoria` |
 
+## Alertas por correo
+
+- Configura SMTP mediante las variables `EMAIL_*` y `DEFAULT_FROM_EMAIL`. Para el resumen programado de Finanzas, configura un programador del entorno que ejecute `python manage.py enviar_alertas_dashboard --dias 7` desde `backend` con las mismas variables del servicio web. Elige la frecuencia y hora con el equipo y valida un envío de prueba.
+
 ## Arranque local del backend en Windows
 
 Usa una instalación local de PostgreSQL 16 con las herramientas de línea de comandos y Python 3.12. Ejecuta los bloques en CMD desde la raíz del repositorio, salvo donde se indique lo contrario.

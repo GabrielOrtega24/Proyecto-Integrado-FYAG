@@ -7,8 +7,10 @@ por cobrar pendientes con antigüedad, permisos y envío por correo.
 
 from datetime import date, timedelta
 from decimal import Decimal
+from io import StringIO
 
 from django.core import mail
+from django.core.management import call_command, CommandError
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -232,6 +234,19 @@ class AlertasDashboardTests(TestCase):
         self.assertEqual(
             BitacoraAuditoria.objects.filter(accion="ENVIAR_ALERTAS").count(), 1
         )
+
+    def test_comando_programado_entrega_y_audita_sin_usuario(self):
+        salida = StringIO()
+        call_command("enviar_alertas_dashboard", dias=7, stdout=salida)
+
+        self.assertIn("1 destinatarios", salida.getvalue())
+        self.assertEqual(mail.outbox[0].to, ["finanzas@fyag.cl"])
+        evento = BitacoraAuditoria.objects.get(accion="ENVIAR_ALERTAS")
+        self.assertIsNone(evento.usuario_id)
+        self.assertEqual(evento.motivo, "Despacho programado de alertas")
+        with self.assertRaises(CommandError):
+            call_command("enviar_alertas_dashboard", dias=-1, stdout=salida)
+        self.assertEqual(len(mail.outbox), 1)
 
     def test_envio_sin_destinatarios_devuelve_400(self):
         self.finanzas.activo = False

@@ -178,6 +178,7 @@ except ValueError:
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").lower() in ("1", "true", "yes")
+EMAIL_TIMEOUT = 15
 
 
 # Cabeceras de seguridad en producción (HTTPS / TLS 1.3 en Render)
