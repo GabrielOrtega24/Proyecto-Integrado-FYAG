@@ -22,8 +22,12 @@ class BitacoraListView(generics.ListAPIView):
         qs = BitacoraAuditoria.objects.select_related("usuario").all()
         entidad = self.request.query_params.get("entidad")
         accion = self.request.query_params.get("accion")
+        id_registro = self.request.query_params.get("id_registro_afectado")
         if entidad:
             qs = qs.filter(entidad_afectada__iexact=entidad)
         if accion:
             qs = qs.filter(accion__iexact=accion)
+        if id_registro:
+            # Trazabilidad de un registro puntual (por ejemplo, una obra en la ficha).
+            qs = qs.filter(id_registro_afectado=id_registro)
         return qs
