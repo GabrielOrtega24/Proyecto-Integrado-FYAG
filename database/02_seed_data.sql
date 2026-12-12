@@ -74,6 +74,14 @@ INSERT INTO obras (id_cliente, id_presupuesto, id_supervisor, id_tecnico_respons
 (2, 2, 4, 5, 'OB-2026-039', 'Mantención Túnel de Prefío #2',     'Ruta N-50 Km 8, San Carlos',     'MANTENCION',    'EN_PROCESO', 2100000.00,  420000.00,  8.00),
 (1, NULL, 4, 5, 'OB-2026-032', 'Emergencia Tablero Eléctrico',   'Camino a Pinto Km 12, Coihueco', 'EMERGENCIA',    'FINALIZADA',  850000.00,  590000.00,  6.00);
 
+-- Planificación de las obras demo (fechas relativas para que el seed no envejezca).
+UPDATE obras SET fecha_inicio = CURRENT_DATE - 20, fecha_estimada_termino = CURRENT_DATE + 25
+WHERE codigo_obra = 'OB-2026-038';
+UPDATE obras SET fecha_inicio = CURRENT_DATE - 8, fecha_estimada_termino = CURRENT_DATE + 40
+WHERE codigo_obra = 'OB-2026-039';
+UPDATE obras SET fecha_inicio = CURRENT_DATE - 40, fecha_estimada_termino = CURRENT_DATE - 25
+WHERE codigo_obra = 'OB-2026-032';
+
 INSERT INTO historial_estados_obra (id_obra, id_usuario, estado_anterior, estado_nuevo, justificacion_cambio) VALUES
 (1, 4, NULL,         'EN_PROCESO', 'Apertura oficial de obra con presupuesto PRES-2026-038 aprobado.'),
 (3, 4, 'EN_PROCESO', 'FINALIZADA', 'Cierre validado con hoja firmada, costos imputados y horas-hombre completas.');

@@ -323,10 +323,17 @@ CREATE TABLE obras (
                                 )
                             ),
     fecha_creacion          DATE NOT NULL DEFAULT CURRENT_DATE,
+    fecha_inicio            DATE,
+    fecha_estimada_termino  DATE,
     presupuesto_asignado    NUMERIC(14,2) NOT NULL DEFAULT 0.00 CHECK (presupuesto_asignado >= 0),
     costo_acumulado_real    NUMERIC(14,2) NOT NULL DEFAULT 0.00 CHECK (costo_acumulado_real >= 0),
     horas_hombre_totales    NUMERIC(8,2)  NOT NULL DEFAULT 0.00 CHECK (horas_hombre_totales >= 0),
-    creado_en               TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    creado_en               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_obras_fechas_coherentes CHECK (
+        fecha_inicio IS NULL
+        OR fecha_estimada_termino IS NULL
+        OR fecha_estimada_termino >= fecha_inicio
+    )
 );
 
 -- 14. historial_estados_obra (Trazabilidad obligatoria de transiciones — RN-07 a RN-10)

@@ -98,6 +98,8 @@ class ObraDetalleSerializer(ObraDesktopSerializer):
     supervisorId = serializers.IntegerField(source="supervisor_id", read_only=True)
     technicianId = serializers.IntegerField(source="tecnico_responsable_id", read_only=True, allow_null=True)
     createdAt = serializers.DateField(source="fecha_creacion", read_only=True)
+    startDate = serializers.DateField(source="fecha_inicio", read_only=True, allow_null=True)
+    estimatedEndDate = serializers.DateField(source="fecha_estimada_termino", read_only=True, allow_null=True)
     listMaterialValue = serializers.SerializerMethodField()
     estimatedMargin = serializers.SerializerMethodField()
     closureChecklist = serializers.SerializerMethodField()
@@ -108,6 +110,8 @@ class ObraDetalleSerializer(ObraDesktopSerializer):
             "supervisorId",
             "technicianId",
             "createdAt",
+            "startDate",
+            "estimatedEndDate",
             "listMaterialValue",
             "estimatedMargin",
             "closureChecklist",
@@ -236,10 +240,24 @@ class ObraActualizacionSerializer(serializers.ModelSerializer):
         min_value=Decimal("0"),
         required=False,
     )
+    startDate = serializers.DateField(source="fecha_inicio", required=False, allow_null=True)
+    estimatedEndDate = serializers.DateField(
+        source="fecha_estimada_termino", required=False, allow_null=True
+    )
 
     class Meta:
         model = Obra
-        fields = ["name", "location", "serviceType", "supervisorId", "technicianId", "manHours", "budget"]
+        fields = [
+            "name",
+            "location",
+            "serviceType",
+            "supervisorId",
+            "technicianId",
+            "manHours",
+            "budget",
+            "startDate",
+            "estimatedEndDate",
+        ]
 
     def validate(self, attrs):
         if "status" in self.initial_data or "estado_actual" in self.initial_data:

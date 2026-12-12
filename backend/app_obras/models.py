@@ -47,6 +47,9 @@ class Obra(models.Model):
     tipo_servicio = models.CharField(max_length=30, choices=TIPOS_SERVICIO)
     estado_actual = models.CharField(max_length=20, choices=ESTADOS_OBRA, default="EN_PROCESO")
     fecha_creacion = models.DateField(default=timezone.localdate)
+    # Planificación: nullable a propósito, las obras históricas no las tienen.
+    fecha_inicio = models.DateField(null=True, blank=True)
+    fecha_estimada_termino = models.DateField(null=True, blank=True)
     presupuesto_asignado = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"))
     costo_acumulado_real = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"))
     horas_hombre_totales = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("0.00"))

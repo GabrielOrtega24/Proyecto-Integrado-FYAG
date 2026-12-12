@@ -298,7 +298,8 @@ def actualizar_obra_segura(
 ) -> Obra:
     """
     Actualiza campos operativos de una obra abierta (asignación de técnico, ubicación,
-    horas-hombre o presupuesto). Bloquea modificaciones si la obra está cerrada (RN-10).
+    horas-hombre, presupuesto o fechas planificadas). Bloquea modificaciones si la obra
+    está cerrada (RN-10).
     """
     try:
         obra = _obras_con_bloqueo_pesimista().get(pk=id_obra)
@@ -324,6 +325,17 @@ def actualizar_obra_segura(
 
     if "supervisor" in datos_validados and rol_usuario != ROL_ADMIN_GENERAL:
         raise PermissionDenied("Solo el Administrador General puede reasignar al supervisor de obra.")
+
+    inicio = datos_validados.get("fecha_inicio", obra.fecha_inicio)
+    termino = datos_validados.get("fecha_estimada_termino", obra.fecha_estimada_termino)
+    if inicio and termino and inicio > termino:
+        raise serializers.ValidationError(
+            {
+                "estimatedEndDate": (
+                    "La fecha estimada de término no puede ser anterior a la fecha de inicio."
+                )
+            }
+        )
 
     if not datos_validados:
         return obra
