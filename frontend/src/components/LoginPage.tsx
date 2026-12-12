@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { isDemoMode } from "../services/api";
 import { loginWithRut } from "../services/auth";
+import { qaAccounts, qaPassword, qaQuickLoginEnabled, type QaAccount } from "../services/qaAccounts";
 import { formatRut, isValidRut, normalizeRut } from "../utils/rut";
 import type { AuthUser } from "../types";
 
@@ -34,6 +35,26 @@ export default function LoginPage({ onAuthenticated, onDemo }: LoginPageProps) {
     try {
       const user = await loginWithRut(cleanedRut, password);
       if (rememberRut) localStorage.setItem("fyag.lastRut", cleanedRut);
+      else localStorage.removeItem("fyag.lastRut");
+      await onAuthenticated(user);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "No se pudo iniciar sesión. Inténtalo nuevamente.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function quickLogin(account: QaAccount) {
+    setError("");
+    if (!qaPassword) {
+      setRut(formatRut(account.rut));
+      setError("Falta VITE_QA_PASSWORD en frontend/.env.local para usar los accesos rápidos.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const user = await loginWithRut(account.rut, qaPassword);
+      if (rememberRut) localStorage.setItem("fyag.lastRut", account.rut);
       else localStorage.removeItem("fyag.lastRut");
       await onAuthenticated(user);
     } catch (reason) {
@@ -100,6 +121,18 @@ export default function LoginPage({ onAuthenticated, onDemo }: LoginPageProps) {
             <span className="login-demo-divider"><i /> DESARROLLO LOCAL <i /></span>
             <p>El backend aún no está conectado. Puedes explorar la interfaz con datos de demostración.</p>
             <button type="button" onClick={onDemo}>Explorar modo demostración <span>→</span></button>
+          </div>}
+
+          {qaQuickLoginEnabled && <div className="login-qa">
+            <span className="login-demo-divider"><i /> ACCESOS RÁPIDOS · QA <i /></span>
+            <p>Entorno de revisión. Entra con un perfil de prueba sin escribir credenciales.</p>
+            <div className="login-qa-grid">
+              {qaAccounts.map((account) => <button key={account.rut} type="button" onClick={() => void quickLogin(account)} disabled={submitting}>
+                <strong>{account.name}</strong>
+                <span>{account.role}</span>
+                <small>{formatRut(account.rut)}</small>
+              </button>)}
+            </div>
           </div>}
 
           <div className="login-privacy"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" /><path d="m9 12 2 2 4-4" /></svg>Tu acceso está protegido y vinculado a tu perfil de trabajo.</div>

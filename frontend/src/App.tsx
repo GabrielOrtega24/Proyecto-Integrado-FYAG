@@ -4,6 +4,7 @@ import LoginPage from "./components/LoginPage";
 import PurchasesPage from "./components/PurchasesPage";
 import CardexOperations from "./components/CardexOperations";
 import BudgetConsumption from "./components/BudgetConsumption";
+import ProfileDialog from "./components/ProfileDialog";
 import WorkDetail from "./components/WorkDetail";
 import { api, isDemoMode } from "./services/api";
 import { money, moneyOrDash } from "./utils/format";
@@ -143,6 +144,7 @@ function App() {
   const [query, setQuery] = useState("");
   const [showNewItem, setShowNewItem] = useState(false);
   const [showNewWork, setShowNewWork] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
   const loadGeneration = useRef(0);
 
   useEffect(() => {
@@ -304,6 +306,16 @@ function App() {
   const canSetWorkBudget = hasAnyRole(authUser, ["administrador_general", "administrador", "admin"]);
   const isAdmin = hasAnyRole(authUser, ["administrador_general", "administrador", "admin"]);
   const canConfirmPurchase = isAdmin || hasAnyRole(authUser, ["administrativo_y_finanzas", "finanzas"]);
+  // Lectura de terreno y bitácora: espejo de `roles_permitidos` del backend.
+  const canViewWorkSheets = hasAnyRole(authUser, ["administrador_general", "supervisor_de_obras", "tecnico_de_terreno", "perfil_consulta", "administrador", "admin", "supervisor", "tecnico", "consulta"]);
+  const canViewWorkAudit = hasAnyRole(authUser, ["administrador_general", "perfil_consulta", "administrador", "admin", "consulta"]);
+  // Edición de obra (`ROLES_EDICION_OBRA`) y los límites que aplica el servicio.
+  const canEditWork = hasAnyRole(authUser, ["administrador_general", "administrativo_y_finanzas", "supervisor_de_obras", "administrador", "admin", "finanzas", "supervisor"]);
+  const canEditWorkBudget = hasAnyRole(authUser, ["administrador_general", "administrativo_y_finanzas", "administrador", "admin", "finanzas"]);
+  const canReassignWorkSupervisor = isAdmin;
+  const canReassignWorkTechnician = hasAnyRole(authUser, ["administrador_general", "supervisor_de_obras", "administrador", "admin", "supervisor"]);
+  // `/field/my-works/` solo devuelve las obras del técnico autenticado para ese rol.
+  const canViewFieldActivity = hasAnyRole(authUser, ["tecnico_de_terreno", "tecnico"]);
   const visibleNavigation = navigation.filter((item) => allowedPages.includes(item.id) && (!isDemoMode || item.id !== "purchases"));
   const visibleMobileNavigation = visibleNavigation.filter((item) => item.id !== "reports");
   const roleLabel = authUser.roles.map((role) => role.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toLocaleUpperCase("es"))).join(" · ");
@@ -393,8 +405,10 @@ function App() {
           <div className="breadcrumb"><span>FYAG</span><Icon name="chevron" size={15} /><strong>{pageTitles[page]}</strong></div>
           <div className="topbar-actions">
             <span className={`connection-status ${authUser.id === "demo" ? "demo" : ""}`}><span className="status-dot" />{authUser.id === "demo" ? "Modo demostración" : "Sesión segura"}</span>
-            <div className="topbar-user"><strong>{authUser.name}</strong><span>{roleLabel}</span></div>
-            <div className="avatar top-avatar">{userInitials(authUser.name)}</div>
+            <button className="profile-button" onClick={() => setShowProfile(true)} aria-label="Mi perfil">
+              <div className="topbar-user"><strong>{authUser.name}</strong><span>{roleLabel}</span></div>
+              <div className="avatar top-avatar">{userInitials(authUser.name)}</div>
+            </button>
             <button className="logout-button" onClick={signOut} aria-label="Cerrar sesión"><Icon name="close" size={16} /><span>Salir</span></button>
           </div>
         </header>
@@ -407,7 +421,10 @@ function App() {
           {page === "purchases" && allowedPages.includes("purchases") && !isDemoMode && <PurchasesPage items={items} canConfirm={canConfirmPurchase} onConfirmed={() => { void loadData(); }} />}
           {page === "inventory" && allowedPages.includes("inventory") && <Inventory items={items} query={query} onQuery={setQuery} onAdd={canCreateItem ? openNewItem : undefined} />}
           {page === "works" && allowedPages.includes("works") && <Works works={works} query={query} onQuery={setQuery} onAdd={canCreateWork ? () => setShowNewWork(true) : undefined}
-            isAdmin={isAdmin} onChanged={(work) => { setWorks((current) => current.map((item) => item.id === work.id ? work : item)); void loadData(); }} />}
+            isAdmin={isAdmin} canViewSheets={canViewWorkSheets} canViewAudit={canViewWorkAudit}
+            canEdit={canEditWork} canEditBudget={canEditWorkBudget}
+            canReassignSupervisor={canReassignWorkSupervisor} canReassignTechnician={canReassignWorkTechnician}
+            onChanged={(work) => { setWorks((current) => current.map((item) => item.id === work.id ? work : item)); void loadData(); }} />}
           {page === "movements" && allowedPages.includes("movements") && <Movements movements={movements} query={query} onQuery={setQuery}>
             {!isDemoMode && <CardexOperations items={items} works={works} movements={movements} canWrite={canCreateItem} isAdmin={isAdmin} onChanged={() => { void loadData(); }} />}
           </Movements>}
@@ -418,6 +435,7 @@ function App() {
 
       {showNewItem && <NewItemDialog onClose={() => setShowNewItem(false)} onSubmit={addItem} />}
       {showNewWork && <NewWorkDialog onClose={() => setShowNewWork(false)} onSubmit={addWork} canSetBudget={canSetWorkBudget} />}
+      {showProfile && <ProfileDialog user={authUser} showActivity={canViewFieldActivity} onClose={() => setShowProfile(false)} />}
       {visibleMobileNavigation.length > 1 && <nav className="mobile-nav" aria-label="Navegación móvil" style={{ gridTemplateColumns: `repeat(${visibleMobileNavigation.length}, minmax(0, 1fr))` }}>
         {visibleMobileNavigation.map((item) => (
           <button key={item.id} className={page === item.id ? "selected" : ""} onClick={() => { setPage(item.id); setQuery(""); }}>
@@ -513,16 +531,21 @@ function Inventory({ items, query, onQuery, onAdd }: { items: InventoryItem[]; q
   </>;
 }
 
-function Works({ works, query, onQuery, onAdd, isAdmin, onChanged }: {
+function Works({ works, query, onQuery, onAdd, isAdmin, canViewSheets, canViewAudit, canEdit, canEditBudget, canReassignSupervisor, canReassignTechnician, onChanged }: {
   works: Work[]; query: string; onQuery: (value: string) => void; onAdd?: () => void;
-  isAdmin: boolean; onChanged: (work: Work) => void;
+  isAdmin: boolean; canViewSheets: boolean; canViewAudit: boolean;
+  canEdit: boolean; canEditBudget: boolean;
+  canReassignSupervisor: boolean; canReassignTechnician: boolean;
+  onChanged: (work: Work) => void;
 }) {
   const [selectedId, setSelectedId] = useState("");
   const selected = works.find((work) => work.id === selectedId);
   const filtered = works.filter((work) => `${work.name} ${work.client} ${work.code} ${work.assignedTo}`.toLocaleLowerCase("es").includes(query.trim().toLocaleLowerCase("es")));
   return <>
     <PageHeading eyebrow="SERVICIOS Y PROYECTOS" title="Obras y servicios" description="Seguimiento de ejecución, responsables y presupuesto." action={onAdd ? <button className="button button-primary" onClick={onAdd}><Icon name="plus" size={18} /> Nueva obra</button> : undefined} />
-    {!isDemoMode && selected && <WorkDetail key={selected.id} workId={selected.id} canChangeStatus={Boolean(onAdd)} isAdmin={isAdmin} onChanged={onChanged} onClose={() => setSelectedId("")} />}
+    {!isDemoMode && selected && <WorkDetail key={selected.id} workId={selected.id} canChangeStatus={Boolean(onAdd)} isAdmin={isAdmin}
+      canEdit={canEdit} canEditBudget={canEditBudget} canReassignSupervisor={canReassignSupervisor} canReassignTechnician={canReassignTechnician}
+      canViewSheets={canViewSheets} canViewAudit={canViewAudit} onChanged={onChanged} onClose={() => setSelectedId("")} />}
     <section className="panel table-panel"><div className="table-toolbar"><div><h2>Obras registradas</h2><p>Las obras cerradas requieren hoja firmada y costos imputados</p></div><SearchBox value={query} onChange={onQuery} placeholder="Buscar obra o cliente..." /></div>
       <div className="table-scroll"><table><thead><tr><th>OBRA</th><th>CLIENTE</th><th>RESPONSABLE</th><th>PRESUPUESTO</th><th>CONSUMO</th><th>ESTADO</th>{!isDemoMode && <th>ACCIÓN</th>}</tr></thead><tbody>
         {filtered.map((work) => <tr key={work.id}><td><div className="table-item"><div className="table-item-icon work-icon"><Icon name="briefcase" size={17} /></div><div><strong>{work.name}</strong><span>{work.code}</span></div></div></td><td>{work.client}</td><td>{work.assignedTo}</td><td>{moneyOrDash(work.budget)}</td><td><BudgetConsumption percentage={work.budgetConsumedPct} semaphore={work.budgetSemaphore} /></td><td><span className={`status-pill ${statusClass(work.status)}`}>{work.status}</span></td>{!isDemoMode && <td><button className="button button-outline" onClick={() => setSelectedId(work.id)} aria-label={`Abrir ficha de ${work.code}`}>Abrir obra</button></td>}</tr>)}

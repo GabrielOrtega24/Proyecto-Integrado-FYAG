@@ -486,6 +486,17 @@ td > strong { color: #42536b; font-size: 10px; font-weight: 600; }
 .login-demo > button span { color: #9f3439; font-size: 15px; }
 .login-privacy { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 29px; color: #8b97a8; font-size: 9px; text-align: center; }
 .login-privacy svg { width: 15px; height: 15px; flex: 0 0 auto; color: #668d7b; }
+
+/* Accesos rápidos de QA (Fase 6) — solo con VITE_QA_QUICK_LOGIN=true */
+.login-qa { margin-top: 25px; }
+.login-qa p { margin-top: 13px; color: #78869a; font-size: 10px; line-height: 1.55; text-align: center; }
+.login-qa-grid { display: grid; gap: 7px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 11px; }
+.login-qa-grid button { display: grid; gap: 2px; align-content: center; min-height: 46px; border: 1px solid #e2e7ed; border-radius: 6px; padding: 7px 10px; text-align: left; background: #fff; }
+.login-qa-grid button:hover:not(:disabled) { border-color: #c9d2de; background: #f9fafc; }
+.login-qa-grid button:disabled { opacity: .6; }
+.login-qa-grid strong { color: #31465f; font-size: 10px; font-weight: 600; }
+.login-qa-grid span { color: #78869a; font-size: 9px; }
+.login-qa-grid small { color: #a1aab7; font-size: 8px; letter-spacing: .02em; }
 .login-form-footer { position: absolute; right: 20px; bottom: 20px; left: 20px; color: #9aa5b3; font-size: 9px; text-align: center; }
 .topbar-user { display: grid; gap: 3px; }
 .topbar-user strong { color: #415570; font-size: 10px; font-weight: 600; }
@@ -695,3 +706,72 @@ td > strong { color: #42536b; font-size: 10px; font-weight: 600; }
 .detail-section-heading h3 { margin: 0; color: #243754; font-size: 13px; font-weight: 700; }
 .detail-section-heading p { margin-top: 4px; color: #8a96a8; font-size: 10px; }
 .status-form { padding: 0 0 12px; }
+
+/* Trazabilidad de obra (Fase 3) */
+.trace-error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.trace-error .field-error { margin: 0; }
+.trace-flag { display: inline-block; border-radius: 999px; padding: 2px 8px; font-size: 9px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+.trace-flag.ok { color: #238567; background: #eaf5f0; }
+.trace-flag.danger { color: #a52b32; background: #fbeceb; }
+.trace-flag.neutral { color: #61728b; background: #eef2f7; }
+.sheet-list { display: grid; gap: 10px; }
+.sheet-card { border: 1px solid #e8edf3; border-radius: 7px; background: #fbfcfe; }
+.sheet-card > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 11px 14px; cursor: pointer; list-style: none; }
+.sheet-card > summary::-webkit-details-marker { display: none; }
+.sheet-card > summary::before { content: "▸"; color: #8a96a8; font-size: 10px; }
+.sheet-card[open] > summary::before { content: "▾"; }
+.sheet-title { color: #243754; font-size: 11px; font-weight: 700; }
+.sheet-meta { color: #77869b; font-size: 10px; }
+.sheet-body { display: grid; gap: 10px; border-top: 1px solid #edf0f4; padding: 12px 14px 16px; }
+.sheet-body h4 { margin: 4px 0 0; color: #8a96a8; font-size: 9px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.checklist-list, .evidence-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.checklist-list > li, .evidence-list > li { border: 1px solid #eef2f7; border-radius: 6px; padding: 9px 11px; background: #fff; }
+.checklist-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.checklist-heading strong { color: #374c69; font-size: 11px; }
+.checklist-heading small { margin-left: auto; color: #8a96a8; font-size: 9px; }
+.checklist-answers { display: grid; gap: 4px; margin: 8px 0 0; }
+.checklist-answers > div { display: flex; justify-content: space-between; gap: 14px; }
+.checklist-answers dt { color: #8a96a8; font-size: 10px; }
+.checklist-answers dd { margin: 0; color: #465e7d; font-size: 10px; font-weight: 600; text-align: right; }
+.evidence-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.evidence-type { color: #243754; font-size: 10px; font-weight: 700; }
+.evidence-meta { color: #61728b; font-size: 10px; }
+.evidence-list small { margin-left: auto; color: #8a96a8; font-size: 9px; }
+.evidence-hash { color: #8a96a8; font-family: Consolas, "Courier New", monospace; font-size: 9px; }
+.audit-values > summary { color: #3f6f9e; cursor: pointer; font-size: 10px; }
+.audit-values pre { max-width: 320px; max-height: 180px; margin: 6px 0 0; overflow: auto; border: 1px solid #eef2f7; border-radius: 5px; padding: 8px; background: #f8fafc; color: #465e7d; font-family: Consolas, "Courier New", monospace; font-size: 9px; line-height: 1.5; }
+.table-foot .button { padding: 5px 11px; font-size: 10px; }
+
+/* Perfil del técnico (Fase 5) */
+.profile-button { display: inline-flex; align-items: center; gap: 10px; border: 0; padding: 0; background: transparent; cursor: pointer; text-align: left; }
+.profile-button:hover .topbar-user strong { color: #a52b32; }
+.profile-card { width: min(100%, 720px); max-height: calc(100vh - 40px); overflow-y: auto; }
+.profile-card .modal-heading > div { padding-left: 0; }
+.profile-heading { display: flex; align-items: center; gap: 12px; }
+.profile-avatar { width: 42px; height: 42px; font-size: 13px; }
+.profile-card .modal-heading h2 { font-size: 15px; }
+.profile-card .modal-heading p { margin-top: 3px; color: #8a96a8; font-size: 10px; }
+.profile-section { border-top: 1px solid #edf0f4; padding-top: 14px; margin-top: 14px; }
+.profile-section:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+.profile-section h3 { margin: 0 0 10px; color: #243754; font-size: 12px; font-weight: 700; }
+.profile-section .detail-list { gap: 7px; }
+.profile-stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); margin-bottom: 12px; }
+.profile-stat { border: 1px solid #e8edf3; border-radius: 7px; padding: 11px 12px; background: #fbfcfe; }
+.profile-stat span { display: block; color: #8a96a8; font-size: 9px; letter-spacing: .04em; text-transform: uppercase; }
+.profile-stat strong { display: block; margin-top: 5px; color: #243754; font-size: 18px; font-weight: 700; }
+.profile-stat small { display: block; margin-top: 2px; color: #8a96a8; font-size: 9px; }
+.profile-works { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.profile-works .detail-chip { gap: 7px; }
+.profile-works .status-pill { font-size: 8px; }
+.profile-table { max-height: 220px; }
+.permission-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.permission-chip { border-radius: 999px; padding: 3px 10px; font-size: 9px; font-weight: 600; }
+.permission-chip.allowed { color: #238567; background: #eaf5f0; }
+.permission-chip.denied { color: #a2752d; background: #fbf3e4; text-decoration: line-through; }
+
+/* Edición de obra (Fase 4) */
+.edit-card { grid-column: 1 / -1; }
+.edit-card p { margin-top: 4px; color: #8a96a8; font-size: 10px; }
+.edit-form { padding: 0; gap: 12px; }
+.edit-form .form-grid { gap: 12px; }
+.edit-form .integration-actions { display: flex; gap: 10px; }
