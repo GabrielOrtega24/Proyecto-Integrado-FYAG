@@ -29,9 +29,9 @@ export default function FieldPage({ works, catalog, owner }: {
   works: FieldWork[]; catalog: FieldCatalogItem[]; owner: string;
 }) {
   const [finalizedWorkIds, setFinalizedWorkIds] = useState<Set<string>>(() => new Set());
-  // El backend entrega `EN_PROCESO`; el modo demo usaba "En ejecución".
+  // Solo las obras en proceso admiten parte de terreno; el resto está cerrado.
   const activeWorks = works.filter(
-    (work) => (work.status === "En proceso" || work.status === "En ejecución") && !finalizedWorkIds.has(work.id)
+    (work) => work.status === "En proceso" && !finalizedWorkIds.has(work.id)
   );
   const [selectedWorkId, setSelectedWorkId] = useState("");
   const [queue, setQueue] = useState<FieldReport[]>([]);
@@ -323,7 +323,7 @@ export default function FieldPage({ works, catalog, owner }: {
         <div className="field-work-top"><span className="field-mark">FY</span><div><span>OBRA ASIGNADA</span><strong>{selectedWork ? selectedWork.code : "Sin obras asignadas"}</strong></div><span className={`status-pill ${selectedWork ? "status-active" : "status-planned"}`}>{selectedWork ? selectedWork.status : "Pendiente"}</span></div>
         {selectedWork ? <>
           <h2>{selectedWork.name}</h2><p>{selectedWork.client}</p>
-          <div className="field-work-bottom"><div><span>Responsable</span><strong>{selectedWork.assignedTo}</strong></div><div className="field-progress"><span>Avance informado</span><strong>{selectedWork.progress === null ? "—" : `${selectedWork.progress}%`}</strong>{selectedWork.progress !== null && <div className="progress-track"><span style={{ width: `${selectedWork.progress}%` }} /></div>}</div></div>
+          <div className="field-work-bottom"><div><span>Responsable</span><strong>{selectedWork.assignedTo}</strong></div></div>
           {activeWorks.length > 1 && <label className="work-picker">Cambiar obra<select value={selectedWork.id} onChange={(event) => { setSelectedWorkId(event.target.value); setStep(1); setAnswers({}); setHours(""); setEvidence([]); setConsumos([]); setMaterial(""); setCantidad(""); setInventoryIssue("Sin incidencia"); setInventoryDetails(""); setObservations(""); setCustomerName(""); setCustomerRut(""); setCustomerConfirmed(false); setHasSignature(false); setError(""); }}>{activeWorks.map((work) => <option value={work.id} key={work.id}>{work.code} · {work.name}</option>)}</select></label>}
         </> : <p className="empty-note">Cuando te asignen una obra activa, podrás registrar el trabajo desde aquí.</p>}
       </section>
