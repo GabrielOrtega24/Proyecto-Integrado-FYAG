@@ -175,7 +175,7 @@ export default function WorkDetail({ workId, canChangeStatus, isAdmin, canEdit, 
 
       <WorkStatusPanel work={detail} canChange={canChangeStatus} isAdmin={isAdmin} onChanged={handleStatusChanged} />
 
-      {canViewAudit && <WorkAuditLog workId={detail.id} />}
+      {canViewAudit && <WorkAuditLog key={`${detail.id}-${revision}`} workId={detail.id} />}
     </div>
   </section>;
 }
