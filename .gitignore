@@ -228,3 +228,9 @@ frontend/.env*
 
 # Bases de datos SQLite locales adicionales
 *.sqlite3
+
+# Herramientas locales (skill registry de gentle-ai)
+.atl/
+
+# Guías de estudio locales (no forman parte del entregable)
+docs/GUIA_*.md

@@ -80,6 +80,126 @@ export interface WorkDetail extends Work {
   closureChecklist: WorkClosureChecklist;
 }
 
+/**
+ * Campos editables de una obra (`PATCH /works/<id>/`, RN-10). El backend
+ * rechaza el presupuesto salvo Administración/Finanzas y el supervisor salvo
+ * Administrador General, así que solo se envían los campos que el rol puede cambiar.
+ */
+export interface WorkUpdate {
+  name?: string;
+  location?: string;
+  serviceType?: string;
+  supervisorId?: number;
+  technicianId?: number | null;
+  manHours?: number;
+  budget?: number;
+  startDate?: string | null;
+  estimatedEndDate?: string | null;
+}
+
+/* ------------------------- Trazabilidad de obra ------------------------- */
+
+/** `GET /works/<id>/dispatches/` — `EgresoObraResumenSerializer`. */
+export interface WorkDispatch {
+  id: number;
+  sku: string;
+  itemName: string;
+  quantity: number;
+  /** Costo imputado por PMP; `null` cuando el rol no tiene visibilidad de costos. */
+  pmpCost: number | null;
+  /** Valor imputado a precio de lista; `null` cuando el rol no tiene visibilidad de costos. */
+  listValue: number | null;
+  receiver: string;
+  /** ISO-8601 (`fecha_despacho`). */
+  dispatchedAt: string;
+}
+
+/** `ChecklistDetalleSerializer` dentro de una hoja de servicio. */
+export interface ServiceSheetChecklist {
+  id: number;
+  equipmentType: string;
+  /** `respuestas_botones_json`: preguntas y respuestas del formulario de terreno. */
+  answers: Record<string, unknown>;
+  approved: boolean;
+  /** ISO-8601 (`fecha_registro`). */
+  recordedAt: string;
+}
+
+/** `ConsumoMaterialDetalleSerializer` — material declarado en la hoja de servicio. */
+export interface ServiceSheetConsumption {
+  id: number;
+  itemId: number;
+  sku: string;
+  itemName: string;
+  quantity: number;
+  /** `alerta_discrepancia_stock`: el técnico declaró más de lo despachado (RN-19). */
+  discrepancy: boolean;
+  discrepancyNote: string;
+}
+
+/** `EvidenciaDetalleSerializer` — foto, firma u otro respaldo de la hoja. */
+export interface ServiceSheetEvidence {
+  id: number;
+  /** `tipo_evidencia` (`FIRMA_PNG`, `FOTO_ANTES`, ...). */
+  type: string;
+  uri: string;
+  sha256: string;
+  sizeKb: number;
+  signerName: string;
+  signerRut: string;
+  /** ISO-8601 (`fecha_subida`). */
+  uploadedAt: string;
+}
+
+/** `GET /auth/me/` — `UsuarioPerfilSerializer` con permisos RBAC del rol. */
+export interface AccountProfile {
+  id: string;
+  rut: string;
+  name: string;
+  email: string;
+  role: string;
+  /** `nivel_acceso` del rol (10 = Administrador General). */
+  accessLevel: number;
+  /** `permisos_rbac_json`: banderas planas por módulo o acción. */
+  permissions: Record<string, boolean>;
+  landingRoute: string;
+}
+
+/** `GET /field/sheets/` — `HojaServicioDetalleSerializer`. */
+export interface ServiceSheet {
+  id: number;
+  workCode: string;
+  workName: string;
+  technician: string;
+  /** ISO-8601 (`fecha_inicio`). */
+  startedAt: string;
+  /** ISO-8601 (`fecha_termino`); `null` mientras la hoja está abierta. */
+  finishedAt: string | null;
+  manHours: number;
+  syncedOffline: boolean;
+  notes: string;
+  checklists: ServiceSheetChecklist[];
+  consumptions: ServiceSheetConsumption[];
+  evidences: ServiceSheetEvidence[];
+}
+
+/** `GET /auditoria/bitacora/` — `BitacoraAuditoriaSerializer` (RN-06). */
+export interface AuditEntry {
+  id: number;
+  /** ISO-8601 (`fecha_hora`). */
+  happenedAt: string;
+  userName: string;
+  userRut: string;
+  entity: string;
+  recordId: string;
+  action: string;
+  previousValue: Record<string, unknown> | null;
+  newValue: Record<string, unknown>;
+  reason: string;
+  originIp: string;
+}
+
+
 export type MovementDirection = "Ingreso" | "Egreso";
 
 export interface Movement {

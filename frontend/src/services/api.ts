@@ -2,6 +2,8 @@ import { demoCategories, demoFieldWorks, demoItems, demoMovements, demoSummary, 
 import { getAccessToken, getRefreshToken, refreshAccessToken } from "./authSession";
 import { buildSheetPayload } from "./fieldPayload";
 import type {
+  AccountProfile,
+  AuditEntry,
   BudgetSemaphore,
   CreditNote,
   DashboardSummary,
@@ -25,12 +27,15 @@ import type {
   ReportType,
   ReturnableLine,
   SelectOption,
+  ServiceSheet,
   Work,
   WorkDetail,
+  WorkDispatch,
   WorkOptions,
   WorkStatus,
   WorkStatusCode,
-  WorkStatusHistory
+  WorkStatusHistory,
+  WorkUpdate
 } from "../types";
 
 import { apiBaseUrl } from "./apiConfig";
@@ -209,6 +214,103 @@ function normalizeWorkDetail(raw: RawRecord): WorkDetail {
   };
 }
 
+/** `EgresoObraResumenSerializer` — material despachado; costos ocultos llegan como `null`. */
+function normalizeWorkDispatch(raw: RawRecord): WorkDispatch {
+  return {
+    id: toNumber(raw.id),
+    sku: toText(raw.sku),
+    itemName: toText(raw.itemName),
+    quantity: toNumber(raw.quantity),
+    pmpCost: toNullableNumber(raw.pmpCost),
+    listValue: toNullableNumber(raw.listValue),
+    receiver: toText(raw.receiver),
+    dispatchedAt: toText(raw.dispatchedAt)
+  };
+}
+
+function toRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
+
+function toRecordList(value: unknown): RawRecord[] {
+  return Array.isArray(value) ? (value as RawRecord[]) : [];
+}
+
+/** `HojaServicioDetalleSerializer` — checklist, consumos y evidencias de la hoja. */
+function normalizeServiceSheet(raw: RawRecord): ServiceSheet {
+  return {
+    id: toNumber(raw.id_hoja_servicio),
+    workCode: toText(raw.obra_codigo),
+    workName: toText(raw.obra_nombre),
+    technician: toText(raw.tecnico_nombre),
+    startedAt: toText(raw.fecha_inicio),
+    finishedAt: toNullableText(raw.fecha_termino),
+    manHours: toNumber(raw.horas_hombre_registradas),
+    syncedOffline: raw.sincronizado_offline === true,
+    notes: toText(raw.observaciones),
+    checklists: toRecordList(raw.checklists).map((item) => ({
+      id: toNumber(item.id_checklist),
+      equipmentType: toText(item.tipo_equipo_frigorifico),
+      answers: toRecord(item.respuestas_botones_json),
+      approved: item.aprobado_operativo === true,
+      recordedAt: toText(item.fecha_registro)
+    })),
+    consumptions: toRecordList(raw.consumos).map((item) => ({
+      id: toNumber(item.id_consumo),
+      itemId: toNumber(item.id_articulo),
+      sku: toText(item.sku),
+      itemName: toText(item.articulo_nombre),
+      quantity: toNumber(item.cantidad_utilizada),
+      discrepancy: item.alerta_discrepancia_stock === true,
+      discrepancyNote: toText(item.observacion_discrepancia)
+    })),
+    evidences: toRecordList(raw.evidencias).map((item) => ({
+      id: toNumber(item.id_evidencia),
+      type: toText(item.tipo_evidencia),
+      uri: toText(item.s3_object_key_uri),
+      sha256: toText(item.hash_sha256_integridad),
+      sizeKb: toNumber(item.peso_kb),
+      signerName: toText(item.firmante_nombre),
+      signerRut: toText(item.firmante_rut),
+      uploadedAt: toText(item.fecha_subida)
+    }))
+  };
+}
+
+/** `GET /auth/me/` — perfil del usuario con su rol y permisos. */
+function normalizeAccountProfile(raw: RawRecord): AccountProfile {
+  const permissions = toRecord(raw.permisos);
+  return {
+    id: toText(raw.id_usuario),
+    rut: toText(raw.rut),
+    name: toText(raw.nombre_completo),
+    email: toText(raw.email),
+    role: toText(raw.rol),
+    accessLevel: toNumber(raw.nivel_acceso),
+    permissions: Object.fromEntries(
+      Object.entries(permissions).map(([key, value]) => [key, value === true])
+    ),
+    landingRoute: toText(raw.ruta_destino)
+  };
+}
+
+/** `BitacoraAuditoriaSerializer` — el endpoint devuelve snake_case y paginado. */
+function normalizeAuditEntry(raw: RawRecord): AuditEntry {
+  return {
+    id: toNumber(raw.id_bitacora),
+    happenedAt: toText(raw.fecha_hora),
+    userName: toText(raw.usuario_nombre),
+    userRut: toText(raw.usuario_rut),
+    entity: toText(raw.entidad_afectada),
+    recordId: toText(raw.id_registro_afectado),
+    action: toText(raw.accion),
+    previousValue: raw.valor_anterior_json == null ? null : toRecord(raw.valor_anterior_json),
+    newValue: toRecord(raw.valor_nuevo_json),
+    reason: toText(raw.motivo),
+    originIp: toText(raw.ip_origen)
+  };
+}
+
 function normalizeMovement(raw: RawRecord): Movement {
   const quantity = toNumber(raw.quantity);
   const { label, direction } = toMovementType(raw.type, quantity);
@@ -340,6 +442,16 @@ export const api = {
     apiBaseUrl
       ? request<unknown>("/auth/me/")
       : Promise.reject(new Error("Configura VITE_API_BASE_URL para verificar la sesión.")),
+  /** Perfil completo (`/auth/me/`): rol, nivel de acceso y permisos RBAC. */
+  getAccountProfile: () =>
+    apiBaseUrl
+      ? request<RawRecord>("/auth/me/").then(normalizeAccountProfile)
+      : Promise.reject(new Error("El perfil requiere una conexión con la API.")),
+  /** Hojas de servicio visibles para el usuario; el rol técnico solo ve las propias. */
+  getFieldSheets: () =>
+    apiBaseUrl
+      ? request<RawRecord[]>("/field/sheets/").then((rows) => rows.map(normalizeServiceSheet))
+      : Promise.reject(new Error("Las hojas de servicio requieren una conexión con la API.")),
   getDashboard: () =>
     apiBaseUrl
       ? request<RawRecord>("/dashboard/summary/").then(normalizeSummary)
@@ -364,6 +476,11 @@ export const api = {
     apiBaseUrl
       ? request<RawRecord>(`/works/${id}/`).then(normalizeWorkDetail)
       : Promise.reject(new Error("La ficha de obra requiere una conexión con la API.")),
+  /** Edición controlada de una obra abierta (`PATCH /works/<id>/`, RN-10). */
+  updateWork: (id: string, changes: WorkUpdate) =>
+    apiBaseUrl
+      ? request<RawRecord>(`/works/${id}/`, { method: "PATCH", body: JSON.stringify(changes) }).then(normalizeWorkDetail)
+      : Promise.reject(new Error("La edición de obra requiere una conexión con la API.")),
   getFieldWorks: (assignedTo = "") =>
     apiBaseUrl
       ? request<RawRecord[]>("/field/my-works/").then((works) =>
@@ -429,6 +546,27 @@ export const api = {
   createCreditNote: (note: NewCreditNote) => post<CreditNote>("/compras/notas-credito/", note),
   confirmCreditNote: (id: number) => post(`/compras/notas-credito/${id}/confirmar/`),
   getWorkHistory: (id: string) => request<WorkStatusHistory[]>(`/works/${id}/history/`),
+  /** Materiales despachados e imputados a la obra (`EgresoObraResumenSerializer`). */
+  getWorkDispatches: (id: string) =>
+    request<RawRecord[]>(`/works/${id}/dispatches/`).then((rows) => rows.map(normalizeWorkDispatch)),
+  /** Hojas de servicio de la obra con checklist, consumos y evidencias. */
+  getWorkSheets: (id: string) =>
+    request<RawRecord[]>(`/field/sheets/?obra=${encodeURIComponent(id)}`).then((rows) =>
+      rows.map(normalizeServiceSheet)
+    ),
+  /**
+   * Bitácora forense de la obra (RN-06). El filtro por registro es del backend;
+   * se vuelve a filtrar en cliente para no mostrar filas de otras entidades.
+   */
+  getWorkAudit: (id: string, page = 1) =>
+    request<RawRecord>(
+      `/auditoria/bitacora/?entidad=obras&id_registro_afectado=${encodeURIComponent(id)}&page=${page}`
+    ).then((payload) => ({
+      entries: toRecordList(payload.results)
+        .map(normalizeAuditEntry)
+        .filter((entry) => entry.entity.toLowerCase() === "obras" && entry.recordId === id),
+      hasMore: payload.next != null
+    })),
   changeWorkStatus: (id: string, status: WorkStatusCode, reason: string) =>
     post<RawRecord>(`/works/${id}/status/`, { status, reason }).then(normalizeWork),
   createDispatch: (movement: NewDispatch) => post("/inventory/movements/dispatch/", movement),

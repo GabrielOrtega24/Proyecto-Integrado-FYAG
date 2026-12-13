@@ -4,25 +4,42 @@ import { moneyOrDash, quantity } from "../utils/format";
 import { formatDateOnly, serviceTypeLabel, workStatusClass } from "../utils/work";
 import type { Work, WorkDetail as WorkDetailData } from "../types";
 import BudgetConsumption from "./BudgetConsumption";
+import WorkAuditLog from "./WorkAuditLog";
+import WorkDispatches from "./WorkDispatches";
+import WorkEditForm from "./WorkEditForm";
+import WorkSheets from "./WorkSheets";
 import WorkStatusPanel from "./WorkStatusPanel";
 
 interface WorkDetailProps {
   workId: string;
   canChangeStatus: boolean;
   isAdmin: boolean;
+  /** `PATCH /works/<id>/` admite Administrador General, Finanzas y Supervisor. */
+  canEdit: boolean;
+  /** El presupuesto solo lo acepta el backend para Administración o Finanzas. */
+  canEditBudget: boolean;
+  /** El supervisor solo lo reasigna el Administrador General. */
+  canReassignSupervisor: boolean;
+  canReassignTechnician: boolean;
+  /** `GET /field/sheets/` restringe la lectura a técnico, supervisor, admin y consulta. */
+  canViewSheets: boolean;
+  /** `GET /auditoria/bitacora/` solo admite Administrador General y Perfil de Consulta. */
+  canViewAudit: boolean;
   onClose: () => void;
   onChanged: (work: Work) => void;
 }
 
 /**
  * Ficha de obra: consume `GET /works/<id>/` y muestra lo que el backend ya
- * devuelve (responsables, presupuesto, costo real, margen y checklist RN-07).
+ * devuelve (responsables, presupuesto, costo real, margen y checklist RN-07),
+ * más la trazabilidad de la obra: despachos, hojas de servicio y bitácora.
  */
-export default function WorkDetail({ workId, canChangeStatus, isAdmin, onClose, onChanged }: WorkDetailProps) {
+export default function WorkDetail({ workId, canChangeStatus, isAdmin, canEdit, canEditBudget, canReassignSupervisor, canReassignTechnician, canViewSheets, canViewAudit, onClose, onChanged }: WorkDetailProps) {
   const [detail, setDetail] = useState<WorkDetailData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [editing, setEditing] = useState(false);
   const containerRef = useRef<HTMLElement>(null);
 
   // La ficha se abre encima de la tabla; sin esto puede quedar fuera de vista.
@@ -55,6 +72,7 @@ export default function WorkDetail({ workId, canChangeStatus, isAdmin, onClose, 
   }
 
   const checklist = detail.closureChecklist;
+  const isClosed = detail.status === "Finalizada" || detail.status === "Cancelada";
   const requirements = [
     { key: "hasTechnician", label: "Técnico responsable asignado", done: checklist.hasTechnician },
     { key: "hasManHours", label: "Horas-hombre registradas", done: checklist.hasManHours },
@@ -70,6 +88,7 @@ export default function WorkDetail({ workId, canChangeStatus, isAdmin, onClose, 
       </div>
       <div className="work-detail-actions">
         <span className={`status-pill ${workStatusClass(detail.status)}`}>{detail.status}</span>
+        {canEdit && !isClosed && !editing && <button className="button button-outline" onClick={() => setEditing(true)}>Editar obra</button>}
         <button className="button button-outline" onClick={onClose}>Cerrar ficha</button>
       </div>
     </div>
@@ -77,6 +96,22 @@ export default function WorkDetail({ workId, canChangeStatus, isAdmin, onClose, 
     {error && <p className="field-error integration-message" role="alert">{error}</p>}
 
     <div className="work-detail-body">
+      {canEdit && isClosed && <p className="detail-note">
+        La obra está {detail.status.toLowerCase()}: no admite ediciones (RN-10). Para modificarla, primero hay que reabrirla.
+      </p>}
+
+      {editing && <WorkEditForm
+        detail={detail}
+        canSetBudget={canEditBudget}
+        canReassignSupervisor={canReassignSupervisor}
+        canReassignTechnician={canReassignTechnician}
+        onSaved={(updated) => {
+          setEditing(false);
+          setRevision((current) => current + 1);
+          onChanged(updated);
+        }}
+        onCancel={() => setEditing(false)}
+      />}
       <div className="detail-meta">
         <span className="detail-chip"><b>Cliente</b>{detail.client}</span>
         <span className="detail-chip"><b>Servicio</b>{serviceTypeLabel(detail.serviceType)}</span>
@@ -134,7 +169,13 @@ export default function WorkDetail({ workId, canChangeStatus, isAdmin, onClose, 
         </div>}
       </article>
 
+      <WorkDispatches workId={detail.id} />
+
+      {canViewSheets && <WorkSheets workId={detail.id} />}
+
       <WorkStatusPanel work={detail} canChange={canChangeStatus} isAdmin={isAdmin} onChanged={handleStatusChanged} />
+
+      {canViewAudit && <WorkAuditLog key={`${detail.id}-${revision}`} workId={detail.id} />}
     </div>
   </section>;
 }
