@@ -2,6 +2,7 @@ import { demoCategories, demoFieldWorks, demoItems, demoMovements, demoSummary, 
 import { getAccessToken, getRefreshToken, refreshAccessToken } from "./authSession";
 import { buildSheetPayload } from "./fieldPayload";
 import type {
+  BudgetSemaphore,
   CreditNote,
   DashboardSummary,
   FieldCatalogItem,
@@ -25,6 +26,7 @@ import type {
   ReturnableLine,
   SelectOption,
   Work,
+  WorkDetail,
   WorkOptions,
   WorkStatus,
   WorkStatusCode,
@@ -62,6 +64,17 @@ function toText(value: unknown, fallback = ""): string {
   return fallback;
 }
 
+/** Campos que el backend oculta por permisos llegan como `null`, no como cero. */
+function toNullableNumber(value: unknown): number | null {
+  return value == null ? null : toNumber(value);
+}
+
+/** Fechas opcionales: cadena vacía y `null` se tratan igual. */
+function toNullableText(value: unknown): string | null {
+  const text = toText(value).trim();
+  return text === "" ? null : text;
+}
+
 const WORK_STATUS_BY_CODE: Record<string, WorkStatus> = {
   EN_PROCESO: "En proceso",
   FINALIZADA: "Finalizada",
@@ -69,11 +82,18 @@ const WORK_STATUS_BY_CODE: Record<string, WorkStatus> = {
   CANCELADA: "Cancelada"
 };
 
+const BUDGET_SEMAPHORES = ["VERDE", "AMARILLO", "ROJO", "SIN_PRESUPUESTO"] as const;
+
+/** El semáforo llega como código; cualquier otro valor se descarta. */
+function toBudgetSemaphore(value: unknown): BudgetSemaphore | null {
+  const raw = toText(value).trim().toUpperCase();
+  return (BUDGET_SEMAPHORES as readonly string[]).includes(raw) ? (raw as BudgetSemaphore) : null;
+}
+
 /** `ObraDesktopSerializer` devuelve el código crudo (`EN_PROCESO`), no la etiqueta. */
 function toWorkStatus(value: unknown): WorkStatus {
-  const raw = toText(value).trim();
-  if (Object.prototype.hasOwnProperty.call(WORK_STATUS_BY_CODE, raw)) return WORK_STATUS_BY_CODE[raw];
-  return raw ? (raw as WorkStatus) : "En proceso";
+  const raw = toText(value).trim().toUpperCase();
+  return WORK_STATUS_BY_CODE[raw] ?? "En proceso";
 }
 
 const MOVEMENT_TYPE_BY_CODE: Record<string, { label: string; direction: MovementDirection }> = {
@@ -140,13 +160,14 @@ function normalizeWork(raw: RawRecord): Work {
     name: toText(raw.name),
     client: toText(raw.client),
     status: toWorkStatus(raw.status),
-    progress: raw.progress == null ? null : toNumber(raw.progress),
     assignedTo: toText(raw.assignedTo) || "Sin asignar",
-    budget: toNumber(raw.budget)
+    budget: raw.budget == null ? null : toNumber(raw.budget),
+    budgetConsumedPct: raw.budgetConsumedPct == null ? null : toNumber(raw.budgetConsumedPct),
+    budgetSemaphore: toBudgetSemaphore(raw.budgetSemaphore)
   };
 }
 
-/** `ObraTecnicoSerializer` no expone avance ni responsable; el técnico es quien consulta. */
+/** `ObraTecnicoSerializer` no expone responsable; el técnico es quien consulta. */
 function normalizeFieldWork(raw: RawRecord, assignedTo: string): FieldWork {
   return {
     id: toText(raw.id),
@@ -154,8 +175,37 @@ function normalizeFieldWork(raw: RawRecord, assignedTo: string): FieldWork {
     name: toText(raw.name),
     client: toText(raw.client),
     status: toWorkStatus(raw.status),
-    progress: raw.progress == null ? null : toNumber(raw.progress),
     assignedTo: assignedTo || "Sin asignar"
+  };
+}
+
+/** `GET /works/<id>/` — `ObraDetalleSerializer` con checklist de cierre RN-07. */
+function normalizeWorkDetail(raw: RawRecord): WorkDetail {
+  const checklist = (raw.closureChecklist ?? {}) as RawRecord;
+  const missing = Array.isArray(checklist.missingRequirements) ? checklist.missingRequirements : [];
+  return {
+    ...normalizeWork(raw),
+    serviceType: toText(raw.serviceType),
+    location: toText(raw.location),
+    supervisor: toText(raw.supervisor),
+    manHours: toNumber(raw.manHours),
+    actualCost: toNullableNumber(raw.actualCost),
+    listMaterialValue: toNullableNumber(raw.listMaterialValue),
+    estimatedMargin: toNullableNumber(raw.estimatedMargin),
+    createdAt: toText(raw.createdAt),
+    startDate: toNullableText(raw.startDate),
+    estimatedEndDate: toNullableText(raw.estimatedEndDate),
+    clientId: toNumber(raw.clientId),
+    supervisorId: toNumber(raw.supervisorId),
+    technicianId: toNullableNumber(raw.technicianId),
+    closureChecklist: {
+      hasTechnician: checklist.hasTechnician === true,
+      hasManHours: checklist.hasManHours === true,
+      hasCosts: checklist.hasCosts === true,
+      hasSignedSheet: checklist.hasSignedSheet === true,
+      readyToFinalize: checklist.readyToFinalize === true,
+      missingRequirements: (missing as unknown[]).map((item) => toText(item))
+    }
   };
 }
 
@@ -176,10 +226,10 @@ function normalizeMovement(raw: RawRecord): Movement {
 }
 
 function normalizeSummary(raw: RawRecord): DashboardSummary {
+  // El backend envía `progress: null` en cada obra; solo se conserva el estado real.
   const workProgress = Array.isArray(raw.workProgress)
     ? (raw.workProgress as RawRecord[]).map((entry) => ({
         name: toText(entry.name),
-        progress: entry.progress == null ? null : toNumber(entry.progress),
         status: toWorkStatus(entry.status)
       }))
     : [];
@@ -310,6 +360,10 @@ export const api = {
     apiBaseUrl
       ? request<RawRecord[]>("/works/").then((works) => works.map(normalizeWork))
       : Promise.resolve(demoWorks),
+  getWorkDetail: (id: string) =>
+    apiBaseUrl
+      ? request<RawRecord>(`/works/${id}/`).then(normalizeWorkDetail)
+      : Promise.reject(new Error("La ficha de obra requiere una conexión con la API.")),
   getFieldWorks: (assignedTo = "") =>
     apiBaseUrl
       ? request<RawRecord[]>("/field/my-works/").then((works) =>
@@ -353,9 +407,10 @@ export const api = {
         name: work.name,
         client,
         status: "En proceso" as const,
-        progress: 0,
         assignedTo: technician ?? "Sin asignar",
-        budget: work.budget ?? 0
+        budget: work.budget ?? 0,
+        budgetConsumedPct: 0,
+        budgetSemaphore: "VERDE" as const
       });
     }
     return request<RawRecord>("/works/", { method: "POST", body: JSON.stringify(work) }).then(normalizeWork);

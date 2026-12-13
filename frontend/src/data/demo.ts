@@ -10,15 +10,16 @@ export const demoItems: InventoryItem[] = [
 ];
 
 export const demoWorks: Work[] = [
-  { id: "1", code: "OB-2025-024", name: "Mantención cámaras frigoríficas", client: "Agrícola Los Robles", status: "En ejecución", progress: 68, assignedTo: "Carlos Muñoz", budget: 12800000 },
-  { id: "2", code: "OB-2025-021", name: "Instalación sistema de frío", client: "Frutícola San Pedro", status: "En ejecución", progress: 42, assignedTo: "Daniela Rojas", budget: 8600000 },
-  { id: "3", code: "OB-2025-019", name: "Reparación unidad condensadora", client: "Packing Valle Verde", status: "En revisión", progress: 91, assignedTo: "Luis Herrera", budget: 4200000 },
-  { id: "4", code: "OB-2025-028", name: "Diagnóstico equipo industrial", client: "AgroSur Ltda.", status: "Planificada", progress: 12, assignedTo: "Sin asignar", budget: 3150000 }
+  { id: "1", code: "OB-2025-024", name: "Mantención cámaras frigoríficas", client: "Agrícola Los Robles", status: "En proceso", assignedTo: "Carlos Muñoz", budget: 12800000, budgetConsumedPct: 64, budgetSemaphore: "VERDE" },
+  { id: "2", code: "OB-2025-021", name: "Instalación sistema de frío", client: "Frutícola San Pedro", status: "En proceso", assignedTo: "Daniela Rojas", budget: 8600000, budgetConsumedPct: 88, budgetSemaphore: "AMARILLO" },
+  { id: "3", code: "OB-2025-019", name: "Reparación unidad condensadora", client: "Packing Valle Verde", status: "Finalizada", assignedTo: "Luis Herrera", budget: 4200000, budgetConsumedPct: 104, budgetSemaphore: "ROJO" },
+  { id: "4", code: "OB-2025-028", name: "Diagnóstico equipo industrial", client: "AgroSur Ltda.", status: "Suspendida", assignedTo: "Sin asignar", budget: 3150000, budgetConsumedPct: null, budgetSemaphore: "SIN_PRESUPUESTO" },
+  { id: "5", code: "OB-2025-030", name: "Reposición de repuestos eléctricos", client: "Agrícola Los Robles", status: "Cancelada", assignedTo: "Daniela Rojas", budget: 1450000, budgetConsumedPct: 41, budgetSemaphore: "VERDE" }
 ];
 
 export const demoFieldWorks: FieldWork[] = demoWorks
-  .filter((work) => work.assignedTo !== "Sin asignar" && work.status === "En ejecución")
-  .map(({ id, code, name, client, status, progress, assignedTo }) => ({ id, code, name, client, status, progress, assignedTo }));
+  .filter((work) => work.assignedTo !== "Sin asignar" && work.status === "En proceso")
+  .map(({ id, code, name, client, status, assignedTo }) => ({ id, code, name, client, status, assignedTo }));
 
 export const demoMovements: Movement[] = [
   { id: "1", date: "Hoy, 10:42", item: "Gas refrigerante R-404A", type: "Egreso obra", direction: "Egreso", quantity: 2, reference: "Vale #VE-0084", work: "OB-2025-024", user: "Carlos Muñoz" },
@@ -64,10 +65,11 @@ export const demoWorkOptions: WorkOptions = {
 };
 
 export const demoSummary: DashboardSummary = {
-  activeWorks: 12,
+  activeWorks: demoWorks.filter((work) => work.status === "En proceso").length,
   monthlyRevenue: 28450000,
   monthlyCosts: 17320000,
-  lowStockCount: 3,
+  lowStockCount: demoItems.filter((item) => item.stock <= item.minimumStock).length,
   recentMovements: demoMovements.slice(0, 4),
-  workProgress: demoWorks.slice(0, 3).map(({ name, progress, status }) => ({ name, progress, status }))
+  // `GET /dashboard/summary/` devuelve las últimas obras registradas, sin filtrar por estado.
+  workProgress: demoWorks.map(({ name, status }) => ({ name, status }))
 };

@@ -57,7 +57,7 @@ Vuelve a CMD y carga el esquema, los datos de ejemplo y la actualización del hi
 
 ```bat
 set "PGCLIENTENCODING=UTF8"
-psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U fyag_local -d fyag_local -W -f database/01_schema_ddl.sql -f database/02_seed_data.sql -f database/04_actualizar_historial_compras.sql -f database/05_notas_credito.sql -f database/06_conciliar_guias.sql
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U fyag_local -d fyag_local -W -f database/01_schema_ddl.sql -f database/02_seed_data.sql -f database/04_actualizar_historial_compras.sql -f database/05_notas_credito.sql -f database/06_conciliar_guias.sql -f database/07_fechas_obra.sql
 ```
 
 Si tu instancia usa otro puerto o base, reemplaza el valor correspondiente también en la URL de Django.

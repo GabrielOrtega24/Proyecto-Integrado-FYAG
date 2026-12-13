@@ -4,7 +4,8 @@ export interface DashboardSummary {
   monthlyCosts: number;
   lowStockCount: number;
   recentMovements: Movement[];
-  workProgress: WorkProgress[];
+  /** `GET /dashboard/summary/` → `workProgress`; ver `DashboardWork`. */
+  workProgress: DashboardWork[];
 }
 
 export interface InventoryItem {
@@ -19,15 +20,11 @@ export interface InventoryItem {
   imageUrl?: string;
 }
 
-/** Estados que devuelve `Obra.ESTADOS_OBRA` en el backend, más los del modo demo. */
-export type WorkStatus =
-  | "En proceso"
-  | "Finalizada"
-  | "Suspendida"
-  | "Cancelada"
-  | "En ejecución"
-  | "Planificada"
-  | "En revisión";
+/** Estados oficiales de `Obra.ESTADOS_OBRA`; el backend no define otros. */
+export type WorkStatus = "En proceso" | "Finalizada" | "Suspendida" | "Cancelada";
+
+/** Semáforo presupuestario de `ObraDesktopSerializer.budgetSemaphore` (RN-14). */
+export type BudgetSemaphore = "VERDE" | "AMARILLO" | "ROJO" | "SIN_PRESUPUESTO";
 
 export interface Work {
   id: string;
@@ -35,9 +32,12 @@ export interface Work {
   name: string;
   client: string;
   status: WorkStatus;
-  progress: number | null;
   assignedTo: string;
-  budget: number;
+  /** `null` cuando el rol no puede ver montos (por ejemplo, Bodega). */
+  budget: number | null;
+  /** % del presupuesto ya consumido; `null` sin presupuesto o sin visibilidad de costos. */
+  budgetConsumedPct: number | null;
+  budgetSemaphore: BudgetSemaphore | null;
 }
 
 export interface FieldWork {
@@ -46,8 +46,38 @@ export interface FieldWork {
   name: string;
   client: string;
   status: WorkStatus;
-  progress: number | null;
   assignedTo: string;
+}
+
+/** `ObraDetalleSerializer.closureChecklist` — requisitos RN-07 para finalizar. */
+export interface WorkClosureChecklist {
+  hasTechnician: boolean;
+  hasManHours: boolean;
+  hasCosts: boolean;
+  hasSignedSheet: boolean;
+  readyToFinalize: boolean;
+  missingRequirements: string[];
+}
+
+/** `GET /works/<id>/` — ficha completa (`ObraDetalleSerializer`). */
+export interface WorkDetail extends Work {
+  serviceType: string;
+  location: string;
+  supervisor: string;
+  manHours: number;
+  actualCost: number | null;
+  listMaterialValue: number | null;
+  estimatedMargin: number | null;
+  /** `fecha_creacion` (`YYYY-MM-DD`). */
+  createdAt: string;
+  /** `fecha_inicio` planificada (`YYYY-MM-DD`); `null` si la obra no está planificada. */
+  startDate: string | null;
+  /** `fecha_estimada_termino` (`YYYY-MM-DD`); `null` si la obra no está planificada. */
+  estimatedEndDate: string | null;
+  clientId: number;
+  supervisorId: number;
+  technicianId: number | null;
+  closureChecklist: WorkClosureChecklist;
 }
 
 export type MovementDirection = "Ingreso" | "Egreso";
@@ -66,9 +96,13 @@ export interface Movement {
   user: string;
 }
 
-export interface WorkProgress {
+/**
+ * Elemento de `workProgress` en `GET /dashboard/summary/`.
+ * El backend envía `progress: null` siempre: la obra no almacena porcentaje de avance,
+ * así que el estado es el único indicador operativo real.
+ */
+export interface DashboardWork {
   name: string;
-  progress: number | null;
   status: WorkStatus;
 }
 

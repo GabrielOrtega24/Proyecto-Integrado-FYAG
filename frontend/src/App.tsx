@@ -3,8 +3,11 @@ import FieldPage from "./components/FieldPage";
 import LoginPage from "./components/LoginPage";
 import PurchasesPage from "./components/PurchasesPage";
 import CardexOperations from "./components/CardexOperations";
-import WorkStatusPanel from "./components/WorkStatusPanel";
+import BudgetConsumption from "./components/BudgetConsumption";
+import WorkDetail from "./components/WorkDetail";
 import { api, isDemoMode } from "./services/api";
+import { money, moneyOrDash } from "./utils/format";
+import { workStatusClass as statusClass } from "./utils/work";
 import { normalizeAuthUser } from "./services/auth";
 import { clearTokens, closeSession, getAccessToken } from "./services/authSession";
 import { fieldOwner, readFieldCache, readFieldProfile, saveFieldCache, saveFieldProfile } from "./services/offlineReports";
@@ -60,9 +63,7 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   );
 }
 
-function money(value: number) {
-  return new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 }).format(value);
-}
+
 
 /**
  * Matriz rol → pantallas, alineada a `roles_permitidos` de cada vista del
@@ -351,7 +352,7 @@ function App() {
     try {
       const created = await api.createWork(newWork);
       setWorks((current) => [created, ...current]);
-      if (created.status === "En proceso" || created.status === "En ejecución") {
+      if (created.status === "En proceso") {
         setSummary((current) => current ? { ...current, activeWorks: current.activeWorks + 1 } : current);
       }
       setError("");
@@ -456,14 +457,14 @@ function Dashboard({ summary, items, onNavigate, userName }: { summary: Dashboar
 
       <section className="dashboard-grid">
         <div className="panel works-panel">
-          <div className="panel-heading"><div><h2>Obras en curso</h2><p>Seguimiento de trabajos activos</p></div><button className="text-button" onClick={() => onNavigate("works")}>Ver todas <Icon name="arrow" size={15} /></button></div>
+          <div className="panel-heading"><div><h2>Obras recientes</h2><p>Últimas obras registradas y su estado oficial</p></div><button className="text-button" onClick={() => onNavigate("works")}>Ver todas <Icon name="arrow" size={15} /></button></div>
           <div className="progress-list">
-            {summary.workProgress.map((work) => <div className="progress-row" key={work.name}>
-              <div className="progress-top"><strong>{work.name}</strong><span>{work.progress === null ? "Sin avance informado" : `${work.progress}%`}</span></div>
-              <div className="progress-track"><span style={{ width: `${work.progress ?? 0}%` }} /></div>
-              <div className="progress-meta"><span className={`status-pill ${statusClass(work.status)}`}>{work.status}</span></div>
+            {summary.workProgress.map((work, index) => <div className="progress-row" key={`${work.name}-${index}`}>
+              <div className="progress-top"><strong>{work.name}</strong><span className={`status-pill ${statusClass(work.status)}`}>{work.status}</span></div>
             </div>)}
+            {summary.workProgress.length === 0 && <p className="empty-note">No hay obras registradas.</p>}
           </div>
+          <p className="empty-note">La obra no registra porcentaje de avance: el estado oficial es el único indicador operativo.</p>
           <div className="panel-divider" />
           <div className="financial-summary"><div className="financial-copy"><span>Margen estimado del mes</span><strong>{margin}%</strong></div><div className="financial-bar"><span style={{ width: `${Math.min(margin, 100)}%` }} /></div><div className="financial-foot"><span>Ingresos <b>{money(summary.monthlyRevenue)}</b></span><span>Costos <b>{money(summary.monthlyCosts)}</b></span></div></div>
         </div>
@@ -521,10 +522,10 @@ function Works({ works, query, onQuery, onAdd, isAdmin, onChanged }: {
   const filtered = works.filter((work) => `${work.name} ${work.client} ${work.code} ${work.assignedTo}`.toLocaleLowerCase("es").includes(query.trim().toLocaleLowerCase("es")));
   return <>
     <PageHeading eyebrow="SERVICIOS Y PROYECTOS" title="Obras y servicios" description="Seguimiento de ejecución, responsables y presupuesto." action={onAdd ? <button className="button button-primary" onClick={onAdd}><Icon name="plus" size={18} /> Nueva obra</button> : undefined} />
-    {!isDemoMode && selected && <WorkStatusPanel key={selected.id} work={selected} canChange={Boolean(onAdd)} isAdmin={isAdmin} onChanged={onChanged} onClose={() => setSelectedId("")} />}
+    {!isDemoMode && selected && <WorkDetail key={selected.id} workId={selected.id} canChangeStatus={Boolean(onAdd)} isAdmin={isAdmin} onChanged={onChanged} onClose={() => setSelectedId("")} />}
     <section className="panel table-panel"><div className="table-toolbar"><div><h2>Obras registradas</h2><p>Las obras cerradas requieren hoja firmada y costos imputados</p></div><SearchBox value={query} onChange={onQuery} placeholder="Buscar obra o cliente..." /></div>
-      <div className="table-scroll"><table><thead><tr><th>OBRA</th><th>CLIENTE</th><th>RESPONSABLE</th><th>AVANCE</th><th>PRESUPUESTO</th><th>ESTADO</th>{!isDemoMode && <th>ACCIÓN</th>}</tr></thead><tbody>
-        {filtered.map((work) => <tr key={work.id}><td><div className="table-item"><div className="table-item-icon work-icon"><Icon name="briefcase" size={17} /></div><div><strong>{work.name}</strong><span>{work.code}</span></div></div></td><td>{work.client}</td><td>{work.assignedTo}</td><td><div className="table-progress"><div className="progress-track"><span style={{ width: `${work.progress ?? 0}%` }} /></div><b>{work.progress === null ? "—" : `${work.progress}%`}</b></div></td><td>{money(work.budget)}</td><td><span className={`status-pill ${statusClass(work.status)}`}>{work.status}</span></td>{!isDemoMode && <td><button className="button button-outline" onClick={() => setSelectedId(work.id)} aria-label={`Historial de ${work.code}`}>Historial</button></td>}</tr>)}
+      <div className="table-scroll"><table><thead><tr><th>OBRA</th><th>CLIENTE</th><th>RESPONSABLE</th><th>PRESUPUESTO</th><th>CONSUMO</th><th>ESTADO</th>{!isDemoMode && <th>ACCIÓN</th>}</tr></thead><tbody>
+        {filtered.map((work) => <tr key={work.id}><td><div className="table-item"><div className="table-item-icon work-icon"><Icon name="briefcase" size={17} /></div><div><strong>{work.name}</strong><span>{work.code}</span></div></div></td><td>{work.client}</td><td>{work.assignedTo}</td><td>{moneyOrDash(work.budget)}</td><td><BudgetConsumption percentage={work.budgetConsumedPct} semaphore={work.budgetSemaphore} /></td><td><span className={`status-pill ${statusClass(work.status)}`}>{work.status}</span></td>{!isDemoMode && <td><button className="button button-outline" onClick={() => setSelectedId(work.id)} aria-label={`Abrir ficha de ${work.code}`}>Abrir obra</button></td>}</tr>)}
       </tbody></table>{filtered.length === 0 && <div className="empty-table">No encontramos obras para esa búsqueda.</div>}</div><div className="table-foot"><span>Mostrando {filtered.length} obras</span></div>
     </section>
     <div className="info-card"><Icon name="clock" /><div><strong>Requisitos para cerrar una obra</strong><p>Antes de finalizar, confirma que el técnico esté asignado, la hoja de trabajo firmada y todos los costos y horas imputados.</p></div></div>
@@ -584,11 +585,11 @@ function Reports({ summary, works }: { summary: DashboardSummary | null; works: 
       <StatCard label="Flujo neto del mes" value={money(summary.monthlyRevenue - summary.monthlyCosts)} note="Cobros menos pagos" icon="chart" tone="blue" />
     </div>}
     <div className="report-tabs" role="tablist" aria-label="Reportes de obras">
-      <button id="budget-tab" className={activeTab === "budget" ? "active" : ""} role="tab" aria-selected={activeTab === "budget"} aria-controls="budget-panel" onClick={() => setActiveTab("budget")}>Presupuesto y avance</button>
+      <button id="budget-tab" className={activeTab === "budget" ? "active" : ""} role="tab" aria-selected={activeTab === "budget"} aria-controls="budget-panel" onClick={() => setActiveTab("budget")}>Presupuesto por obra</button>
       <button id="export-tab" className={activeTab === "export" ? "active" : ""} role="tab" aria-selected={activeTab === "export"} aria-controls="export-panel" onClick={() => setActiveTab("export")}>Exportar informes</button>
     </div>
     {activeTab === "budget" ? (
-      <section id="budget-panel" className="panel table-panel" role="tabpanel" aria-labelledby="budget-tab"><div className="table-toolbar"><div><h2>Presupuesto y avance por obra</h2><p>Compara el avance operativo con el presupuesto aprobado</p></div></div><div className="table-scroll"><table><thead><tr><th>OBRA</th><th>CLIENTE</th><th>AVANCE</th><th>PRESUPUESTO APROBADO</th><th>ESTADO</th></tr></thead><tbody>{works.map((work) => <tr key={work.id}><td><div className="table-item"><div className="table-item-icon work-icon"><Icon name="briefcase" size={17} /></div><div><strong>{work.name}</strong><span>{work.code}</span></div></div></td><td>{work.client}</td><td>{work.progress === null ? "—" : `${work.progress}%`}</td><td>{money(work.budget)}</td><td><span className={`status-pill ${statusClass(work.status)}`}>{work.status}</span></td></tr>)}</tbody></table>{works.length === 0 && <div className="empty-table">No hay obras para incluir en el reporte.</div>}</div></section>
+      <section id="budget-panel" className="panel table-panel" role="tabpanel" aria-labelledby="budget-tab"><div className="table-toolbar"><div><h2>Presupuesto por obra</h2><p>Presupuesto aprobado, consumo real y estado oficial</p></div></div><div className="table-scroll"><table><thead><tr><th>OBRA</th><th>CLIENTE</th><th>PRESUPUESTO APROBADO</th><th>CONSUMO</th><th>ESTADO</th></tr></thead><tbody>{works.map((work) => <tr key={work.id}><td><div className="table-item"><div className="table-item-icon work-icon"><Icon name="briefcase" size={17} /></div><div><strong>{work.name}</strong><span>{work.code}</span></div></div></td><td>{work.client}</td><td>{moneyOrDash(work.budget)}</td><td><BudgetConsumption percentage={work.budgetConsumedPct} semaphore={work.budgetSemaphore} /></td><td><span className={`status-pill ${statusClass(work.status)}`}>{work.status}</span></td></tr>)}</tbody></table>{works.length === 0 && <div className="empty-table">No hay obras para incluir en el reporte.</div>}</div></section>
     ) : (
       <section id="export-panel" className="panel" role="tabpanel" aria-labelledby="export-tab">
         <form className="integration-form" onSubmit={downloadReport}>
@@ -610,7 +611,7 @@ function Reports({ summary, works }: { summary: DashboardSummary | null; works: 
         </form>
       </section>
     )}
-    <p className="traceability-note">Los márgenes mostrados son referenciales y dependen de la imputación completa de materiales y horas.</p>
+    <p className="traceability-note">El consumo compara el costo real acumulado con el presupuesto aprobado: verde bajo 80%, amarillo entre 80% y 100%, rojo sobre 100%. Un guion indica que el rol no tiene visibilidad de montos.</p>
   </>;
 }
 
@@ -711,12 +712,6 @@ function exportMovements(movements: Movement[]) {
   link.download = "fyag-kardex.csv";
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-function statusClass(status: Work["status"]) {
-  if (status === "En proceso" || status === "En ejecución") return "status-active";
-  if (status === "Finalizada" || status === "En revisión") return "status-review";
-  return "status-planned";
 }
 
 export default App;

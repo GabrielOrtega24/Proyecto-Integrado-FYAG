@@ -250,6 +250,60 @@ class MaquinaEstadosObraTests(TestCase):
         )
         self.assertEqual(EgresoObra.objects.filter(obra=self.obra).count(), 0)
 
+    def test_patch_planifica_fechas_y_el_detalle_las_expone(self):
+        client = self._cliente_como(self.supervisor)
+        url = reverse("obras-detalle", kwargs={"id_obra": self.obra.pk})
+
+        resp = client.patch(
+            url,
+            {"startDate": "2026-03-02", "estimatedEndDate": "2026-04-15"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["startDate"], "2026-03-02")
+        self.assertEqual(resp.json()["estimatedEndDate"], "2026-04-15")
+
+        self.obra.refresh_from_db()
+        self.assertEqual(self.obra.fecha_inicio.isoformat(), "2026-03-02")
+        self.assertEqual(self.obra.fecha_estimada_termino.isoformat(), "2026-04-15")
+
+        detalle = client.get(url).json()
+        self.assertEqual(detalle["startDate"], "2026-03-02")
+        self.assertEqual(detalle["estimatedEndDate"], "2026-04-15")
+
+    def test_rechaza_fecha_estimada_anterior_al_inicio(self):
+        client = self._cliente_como(self.supervisor)
+        url = reverse("obras-detalle", kwargs={"id_obra": self.obra.pk})
+
+        resp = client.patch(
+            url,
+            {"startDate": "2026-04-15", "estimatedEndDate": "2026-03-02"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("estimatedEndDate", resp.json())
+        self.obra.refresh_from_db()
+        self.assertIsNone(self.obra.fecha_inicio)
+
+    def test_rechaza_estimada_previa_al_guardar_solo_el_inicio(self):
+        client = self._cliente_como(self.supervisor)
+        url = reverse("obras-detalle", kwargs={"id_obra": self.obra.pk})
+        self.assertEqual(
+            client.patch(
+                url,
+                {"startDate": "2026-03-02", "estimatedEndDate": "2026-04-15"},
+                format="json",
+            ).status_code,
+            200,
+        )
+
+        # Solo el inicio, posterior al término ya guardado: debe rechazarse.
+        resp = client.patch(url, {"startDate": "2026-05-01"}, format="json")
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("estimatedEndDate", resp.json())
+        self.obra.refresh_from_db()
+        self.assertEqual(self.obra.fecha_inicio.isoformat(), "2026-03-02")
+
 
 class BloqueoPesimistaObraTests(TestCase):
     """
