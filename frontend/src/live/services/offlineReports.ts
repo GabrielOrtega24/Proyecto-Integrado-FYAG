@@ -3,6 +3,8 @@ import { apiBaseUrl } from "./apiConfig";
 
 const databaseName = "fyag-field-reports";
 const storeName = "pending-reports";
+const draftStore = "field-drafts";
+const draftKey = (owner: string, workId: string) => JSON.stringify([owner, workId]);
 
 function openDatabase(): Promise<IDBDatabase> {
   if (typeof indexedDB === "undefined") {
@@ -10,11 +12,16 @@ function openDatabase(): Promise<IDBDatabase> {
   }
 
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(databaseName, 1);
+    const request = indexedDB.open(databaseName, 2);
     request.onupgradeneeded = () => {
-      request.result.createObjectStore(storeName, { keyPath: "id" });
+      const db = request.result;
+      if (!db.objectStoreNames.contains(storeName)) db.createObjectStore(storeName, { keyPath: "id" });
+      if (!db.objectStoreNames.contains(draftStore)) db.createObjectStore(draftStore);
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      request.result.onversionchange = () => request.result.close();
+      resolve(request.result);
+    };
     request.onerror = () => reject(request.error ?? new Error("No se pudo abrir el almacenamiento local."));
   });
 }
@@ -37,8 +44,9 @@ export async function listPendingReports(owner: string): Promise<FieldReport[]> 
 export async function savePendingReport(report: FieldReport): Promise<void> {
   const database = await openDatabase();
   return new Promise((resolve, reject) => {
-    const transaction = database.transaction(storeName, "readwrite");
+    const transaction = database.transaction([storeName, draftStore], "readwrite");
     transaction.objectStore(storeName).put(report);
+    transaction.objectStore(draftStore).delete(draftKey(report.owner, report.workId));
     transaction.oncomplete = () => {
       database.close();
       resolve();
@@ -108,3 +116,18 @@ export function readFieldCache(owner: string): FieldCache {
 export function saveFieldCache(owner: string, data: FieldCache) {
   sessionStorage.setItem(`fyag.offline.data.${owner}`, JSON.stringify(data));
 }
+
+async function draftTransaction<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(draftStore, mode);
+    const request = run(transaction.objectStore(draftStore));
+    transaction.oncomplete = () => { db.close(); resolve(request.result); };
+    transaction.onabort = () => { db.close(); reject(transaction.error ?? new Error("No se pudo guardar el avance.")); };
+  });
+}
+
+export const readFieldDraft = <T>(owner: string, workId: string) =>
+  draftTransaction<T | undefined>("readonly", store => store.get(draftKey(owner, workId)));
+export const saveFieldDraft = <T>(owner: string, workId: string, draft: T) =>
+  draftTransaction("readwrite", store => store.put(draft, draftKey(owner, workId)));

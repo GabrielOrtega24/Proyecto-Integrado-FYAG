@@ -544,6 +544,15 @@ export const api = {
   createPurchase: (purchase: NewPurchase) => post<PurchaseDocument>("/compras/documentos/", purchase),
   confirmPurchase: (id: number) => post(`/compras/documentos/${id}/confirmar/`),
   getCreditNotes: () => request<CreditNote[]>("/compras/notas-credito/"),
+  searchPurchases: (type: PurchaseType | "NOTA_CREDITO", pagina: number, buscar = "") => {
+    const params = new URLSearchParams({pagina:String(pagina), buscar});
+    if(type!=="NOTA_CREDITO") params.set("tipo_doc",type);
+    return request<{results:(PurchaseDocument | CreditNote)[]; pagina:number; hay_siguiente:boolean}>("/compras/" + (type==="NOTA_CREDITO"?"notas-credito":"documentos") + "/?" + params);
+  },
+  getPurchaseDraft: (id:number) => request<NewPurchase>("/compras/documentos/"+id+"/"),
+  getCreditDraft: (id:number) => request<NewCreditNote>("/compras/notas-credito/"+id+"/"),
+  updatePurchaseDraft: (id:number, data:NewPurchase) => request("/compras/documentos/"+id+"/",{method:"PATCH",body:JSON.stringify(data)}),
+  updateCreditDraft: (id:number, data:NewCreditNote) => request("/compras/notas-credito/"+id+"/",{method:"PATCH",body:JSON.stringify(data)}),
   getReturnableLines: (id: number) =>
     request<ReturnableLine[]>(`/compras/notas-credito/facturas/${id}/lineas/`),
   createCreditNote: (note: NewCreditNote) => post<CreditNote>("/compras/notas-credito/", note),

@@ -128,7 +128,7 @@ def _calcular_total_nota(neto, factura):
     return iva, total
 
 
-def crear_nota_credito(conexion, datos, id_usuario):
+def crear_nota_credito(conexion, datos, id_usuario, *, id_nota=None):
     with conexion.transaction(), conexion.cursor(row_factory=dict_row) as cursor:
         _comprobar_finanzas(cursor, id_usuario)
         factura = _factura_confirmada(cursor, datos["id_factura"])
@@ -149,22 +149,47 @@ def crear_nota_credito(conexion, datos, id_usuario):
 
         iva, total = _calcular_total_nota(neto, factura)
 
-        cursor.execute(
-            """
-            INSERT INTO documentos_compra (
-                id_proveedor, id_usuario_creador, id_documento_referencia, tipo_doc,
-                folio_documento, fecha_emision, subtotal_neto, monto_neto_final,
-                monto_iva_total, monto_total, estado_pago, observaciones
-            ) VALUES (%s, %s, %s, 'NOTA_CREDITO', %s, %s, %s, %s, %s, %s, 'ANULADO', %s)
-            RETURNING id_documento_compra, estado_documento, monto_neto_final,
-                      monto_iva_total, monto_total
-            """,
-            (
-                factura["id_proveedor"], id_usuario, datos["id_factura"], datos["folio_documento"],
-                datos["fecha_emision"], neto, neto, iva, total, datos["motivo"],
-            ),
-        )
-        nota = cursor.fetchone()
+        if id_nota is None:
+            cursor.execute(
+                """
+                INSERT INTO documentos_compra (
+                    id_proveedor, id_usuario_creador, id_documento_referencia, tipo_doc,
+                    folio_documento, fecha_emision, subtotal_neto, monto_neto_final,
+                    monto_iva_total, monto_total, estado_pago, observaciones
+                ) VALUES (%s, %s, %s, 'NOTA_CREDITO', %s, %s, %s, %s, %s, %s, 'ANULADO', %s)
+                RETURNING id_documento_compra, estado_documento, monto_neto_final,
+                          monto_iva_total, monto_total
+                """,
+                (
+                    factura["id_proveedor"], id_usuario, datos["id_factura"], datos["folio_documento"],
+                    datos["fecha_emision"], neto, neto, iva, total, datos["motivo"],
+                ),
+            )
+            nota = cursor.fetchone()
+        else:
+            cursor.execute(
+                "SELECT estado_documento FROM documentos_compra WHERE id_documento_compra=%s AND tipo_doc='NOTA_CREDITO' FOR UPDATE",
+                (id_nota,),
+            )
+            actual = cursor.fetchone()
+            if not actual:
+                raise LookupError("No se encontró la nota de crédito.")
+            if actual["estado_documento"] != "BORRADOR":
+                raise ValueError("Solo se puede editar una nota de crédito en borrador.")
+            cursor.execute(
+                """DELETE FROM devoluciones_nota_credito USING lineas_compra
+                   WHERE id_linea_credito=id_linea_compra AND id_documento_compra=%s""", (id_nota,),
+            )
+            cursor.execute("DELETE FROM lineas_compra WHERE id_documento_compra=%s", (id_nota,))
+            cursor.execute(
+                """UPDATE documentos_compra SET id_proveedor=%s, id_documento_referencia=%s,
+                   folio_documento=%s, fecha_emision=%s, subtotal_neto=%s, monto_neto_final=%s,
+                   monto_iva_total=%s, monto_total=%s, observaciones=%s WHERE id_documento_compra=%s
+                   RETURNING id_documento_compra, estado_documento, monto_neto_final, monto_iva_total, monto_total""",
+                (factura["id_proveedor"], datos["id_factura"], datos["folio_documento"],
+                 datos["fecha_emision"], neto, neto, iva, total, datos["motivo"], id_nota),
+            )
+            nota = cursor.fetchone()
         for origen, cantidad, importe in lineas:
             cursor.execute(
                 """
@@ -349,7 +374,7 @@ def confirmar_nota_credito(conexion, id_nota, id_usuario):
         return True
 
 
-def listar_notas_credito(cursor):
+def listar_notas_credito(cursor, *, termino="", limite=50, offset=0):
     cursor.execute(
         """
         SELECT n.id_documento_compra, n.id_documento_referencia AS id_factura,
@@ -357,8 +382,11 @@ def listar_notas_credito(cursor):
                n.id_usuario_creador, n.id_confirmador_nc, n.fecha_confirmacion_nc,
                n.monto_neto_final AS valor_devolucion, n.monto_neto_final,
                n.monto_iva_total, n.monto_total, n.observaciones AS motivo
-        FROM documentos_compra AS n WHERE n.tipo_doc = 'NOTA_CREDITO'
-        ORDER BY n.id_documento_compra DESC LIMIT 50
-        """
+        FROM documentos_compra AS n JOIN proveedores AS p USING (id_proveedor)
+        WHERE n.tipo_doc = 'NOTA_CREDITO'
+          AND (%s = '' OR strpos(lower(n.folio_documento || ' ' || p.razon_social), lower(%s)) > 0)
+        ORDER BY n.id_documento_compra DESC LIMIT %s OFFSET %s
+        """,
+        (termino, termino, limite, offset),
     )
     return cursor.fetchall()

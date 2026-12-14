@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { api, isDemoMode, toWebpUnderLimit } from "./services/api";
-import { listPendingReports, removePendingReport, savePendingReport } from "./services/offlineReports";
+import { listPendingReports, readFieldDraft, removePendingReport, saveFieldDraft, savePendingReport } from "./services/offlineReports";
 import { formatRut, isValidRut, normalizeRut } from "./utils/rut";
 import type { ChecklistAnswer, ChecklistChoice, CustomerAcceptance, FieldCatalogItem, FieldConsumption, FieldReport, FieldWork } from "./types";
 
@@ -25,6 +25,19 @@ function isValidHours(value: string) {
   return Number.isFinite(hours) && hours >= 0.25 && hours <= 24;
 }
 
+function EvidencePreview({ file }: { file: File }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    const preview = URL.createObjectURL(file);
+    setUrl(preview);
+    return () => URL.revokeObjectURL(preview);
+  }, [file]);
+
+  return url && <a href={url} target="_blank" rel="noreferrer" title={file.name}>
+    <img src={url} alt={file.name} width={100} height={75} style={{ objectFit: "cover", borderRadius: 6 }} />
+  </a>;
+}
+
 export default function FieldPage({ works, catalog, owner }: {
   works: FieldWork[]; catalog: FieldCatalogItem[]; owner: string;
 }) {
@@ -39,7 +52,9 @@ export default function FieldPage({ works, catalog, owner }: {
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [queueReady, setQueueReady] = useState(false);
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [hasDraft, setHasDraft] = useState(false);
+  const draftBusy = useRef(false);
   const [answers, setAnswers] = useState<Record<string, ChecklistChoice>>({});
   const [hours, setHours] = useState("");
   const [evidence, setEvidence] = useState<File[]>([]);
@@ -135,6 +150,7 @@ export default function FieldPage({ works, catalog, owner }: {
       if (!disposed) {
         queueRef.current = reports;
         setQueue(reports);
+        setFinalizedWorkIds(current => new Set([...current, ...reports.filter(report => report.completed).map(report => report.workId)]));
         setQueueReady(true);
         if (navigator.onLine) void syncReports(reports);
       }
@@ -186,6 +202,41 @@ export default function FieldPage({ works, catalog, owner }: {
       return false;
     }
     return true;
+  }
+
+  type Draft = { answers: Record<string, ChecklistChoice>; hours: string; evidence: File[];
+    consumos: FieldConsumption[]; material: string; cantidad: string; inventoryIssue: string;
+    inventoryDetails: string; observations: string; };
+  const workId = selectedWork?.id;
+  useEffect(() => {
+    let current = true;
+    setHasDraft(false);
+    if (workId) void readFieldDraft<Draft>(owner,workId).then(draft => { if (current) setHasDraft(Boolean(draft)); })
+      .catch(error => { if (current) setError(error.message); });
+    return () => {current=false;};
+  },[owner,workId]);
+
+  async function saveDraft() {
+    if (!workId || draftBusy.current) return;
+    draftBusy.current=true; setSaving(true); setError(""); setNotice("");
+    try {
+      await saveFieldDraft<Draft>(owner,workId,{answers,hours,evidence,consumos,material,cantidad,inventoryIssue,inventoryDetails,observations});
+      setHasDraft(true); setNotice("Avance guardado en este dispositivo. Puedes retomarlo en esta obra.");
+    } catch(error) {setError(error instanceof Error?error.message:"No se pudo guardar el avance.");}
+    finally {draftBusy.current=false;setSaving(false);}
+  }
+  async function resumeDraft() {
+    if (!workId || draftBusy.current) return;
+    draftBusy.current=true;setSaving(true);setError("");
+    try {
+      const draft=await readFieldDraft<Draft>(owner,workId);
+      if (!draft) {setHasDraft(false);return;}
+      setAnswers(draft.answers);setHours(draft.hours);setEvidence(draft.evidence);setConsumos(draft.consumos);
+      setMaterial(draft.material);setCantidad(draft.cantidad);setInventoryIssue(draft.inventoryIssue);
+      setInventoryDetails(draft.inventoryDetails);setObservations(draft.observations);setStep(1);
+      setNotice("Avance recuperado.");
+    } catch(error) {setError(error instanceof Error?error.message:"No se pudo recuperar el avance.");}
+    finally {draftBusy.current=false;setSaving(false);}
   }
 
   function continueToHandover() {
@@ -279,6 +330,7 @@ export default function FieldPage({ works, catalog, owner }: {
         customerAcceptance
       };
       await savePendingReport(report);
+      setHasDraft(false);
       queueRef.current = [report, ...queueRef.current];
       setQueue(queueRef.current);
       if (completed) {
@@ -324,18 +376,20 @@ export default function FieldPage({ works, catalog, owner }: {
         {selectedWork ? <>
           <h2>{selectedWork.name}</h2><p>{selectedWork.client}</p>
           <div className="field-work-bottom"><div><span>Responsable</span><strong>{selectedWork.assignedTo}</strong></div></div>
-          {activeWorks.length > 1 && <label className="work-picker">Cambiar obra<select value={selectedWork.id} onChange={(event) => { setSelectedWorkId(event.target.value); setStep(1); setAnswers({}); setHours(""); setEvidence([]); setConsumos([]); setMaterial(""); setCantidad(""); setInventoryIssue("Sin incidencia"); setInventoryDetails(""); setObservations(""); setCustomerName(""); setCustomerRut(""); setCustomerConfirmed(false); setHasSignature(false); setError(""); }}>{activeWorks.map((work) => <option value={work.id} key={work.id}>{work.code} · {work.name}</option>)}</select></label>}
+          {activeWorks.length > 1 && <label className="work-picker">Cambiar obra<select disabled={saving} value={selectedWork.id} onChange={(event) => { setSelectedWorkId(event.target.value); setStep(1); setAnswers({}); setHours(""); setEvidence([]); setConsumos([]); setMaterial(""); setCantidad(""); setInventoryIssue("Sin incidencia"); setInventoryDetails(""); setObservations(""); setCustomerName(""); setCustomerRut(""); setCustomerConfirmed(false); setHasSignature(false); setError(""); }}>{activeWorks.map((work) => <option value={work.id} key={work.id}>{work.code} · {work.name}</option>)}</select></label>}
         </> : <p className="empty-note">Cuando te asignen una obra activa, podrás registrar el trabajo desde aquí.</p>}
       </section>
 
       <div className="field-stepper" aria-label="Pasos para completar el trabajo">
         <div className={`field-step-indicator ${step === 1 ? "current" : "done"}`}><span>{step === 1 ? "1" : "✓"}</span><div><strong>Checklist</strong><small>Revisión del trabajo</small></div></div>
         <div className="field-step-line" />
-        <div className={`field-step-indicator ${step === 2 ? "current" : ""}`}><span>2</span><div><strong>Entrega</strong><small>Datos y firma cliente</small></div></div>
+        <div className={`field-step-indicator ${step === 2 ? "current" : step === 3 ? "done" : ""}`}><span>2</span><div><strong>Revisión</strong><small>Materiales y fotos</small></div></div>
+        <div className="field-step-line" />
+        <div className={`field-step-indicator ${step === 3 ? "current" : ""}`}><span>3</span><div><strong>Entrega</strong><small>Firma del cliente</small></div></div>
       </div>
 
       {step === 1 && <section className="field-step panel">
-        <div className="field-step-title"><div><span className="field-step-kicker">PASO 1 DE 2</span><h2>Checklist de trabajo</h2><p>Toca una respuesta. Los botones grandes son más fáciles de usar con guantes.</p></div><span className="field-answer-count">{Object.keys(answers).length}/{checklistQuestions.length}</span></div>
+        <div className="field-step-title"><div><span className="field-step-kicker">PASO 1 DE 3</span><h2>Checklist de trabajo</h2><p>Toca una respuesta. Los botones grandes son más fáciles de usar con guantes.</p></div><span className="field-answer-count">{Object.keys(answers).length}/{checklistQuestions.length}</span></div>
         <div className="field-checklist">
           {checklistQuestions.map((item, index) => (
             <fieldset className="field-question" key={item.id}>
@@ -382,12 +436,25 @@ export default function FieldPage({ works, catalog, owner }: {
 
         {error && <div className="field-error" role="alert">{error}</div>}
         {notice && <div className="field-notice" role="status">{notice}</div>}
-        {allAnswered && hasNegativeAnswer && <div className="field-incomplete" role="status"><strong>{workCompleted ? "Hay tareas que requieren seguimiento." : "El trabajo todavía no está completo."}</strong><span>Guarda el avance para retomarlo después. La entrega con firma se habilita cuando todas las tareas queden resueltas.</span><button type="button" className="button button-outline" disabled={!selectedWork || saving || !queueReady} onClick={() => void saveReport(false)}>{saving ? "Guardando..." : "Guardar avance sin finalizar"}</button></div>}
-        {workCompleted && !hasNegativeAnswer && <button type="button" className="field-primary-action" disabled={!selectedWork || saving || !queueReady} onClick={continueToHandover}>Continuar a la firma del cliente <span>→</span></button>}
+        {selectedWork && <div className="flex gap-2 flex-wrap"><button type="button" className="button button-outline" disabled={saving} onClick={()=>void saveDraft()}>Guardar avance</button>{hasDraft&&<button type="button" className="button button-outline" disabled={saving} onClick={()=>void resumeDraft()}>Retomar avance</button>}</div>}
+        {allAnswered && hasNegativeAnswer && <div className="field-incomplete" role="status"><strong>{workCompleted ? "Hay tareas que requieren seguimiento." : "El trabajo todavía no está completo."}</strong><span>Guarda el avance para retomarlo después. La entrega con firma se habilita cuando todas las tareas queden resueltas.</span><button type="button" className="button button-outline" disabled={!selectedWork || saving || !queueReady} onClick={() => void saveReport(false)}>{saving ? "Guardando..." : "Enviar parte parcial"}</button></div>}
+        {workCompleted && !hasNegativeAnswer && <button type="button" className="field-primary-action" disabled={!selectedWork || saving || !queueReady} onClick={continueToHandover}>Revisar parte antes de firmar <span>→</span></button>}
       </section>}
 
       {step === 2 && <section className="field-step panel">
-        <div className="field-step-title"><div><span className="field-step-kicker">PASO 2 DE 2</span><h2>Entrega al cliente</h2><p>El cliente revisa los datos y firma en la pantalla.</p></div><span className="field-handover-mark">✓ Trabajo listo</span></div>
+  <div className="field-step-title"><div><span className="field-step-kicker">PASO 2 DE 3</span><h2>Revisar antes de firmar</h2></div></div>
+  <p><strong>Obra:</strong> {selectedWork?.code} | {selectedWork?.name}</p>
+  <p><strong>Cliente:</strong> {selectedWork?.client}</p>
+  <p><strong>Horas:</strong> {hours}</p>
+  <p><strong>Materiales:</strong> {consumos.length ? consumos.map(item=>{const record=catalog.find(a=>a.id_articulo===item.id_articulo);return [record?.nombre??item.id_articulo,item.cantidad_utilizada].join(" × ");}).join(", ") : "Sin consumos"}</p>
+  <p><strong>Fotos:</strong> {evidence.length ? evidence.length : "Sin fotos"}</p>
+  {evidence.length > 0 && <div className="flex gap-2 flex-wrap">{evidence.map((file, index) => <EvidencePreview key={index} file={file} />)}</div>}
+  <p><strong>Observaciones:</strong> {observations.trim()||"Sin observaciones"}</p>
+  <div className="flex gap-2 flex-wrap"><button type="button" className="button button-outline" onClick={()=>setStep(1)}>Corregir</button>
+  <button type="button" className="button button-primary" onClick={()=>setStep(3)}>Confirmar revisión e ir a firma</button></div>
+</section>}
+{step === 3 && <section className="field-step panel">
+        <div className="field-step-title"><div><span className="field-step-kicker">PASO 3 DE 3</span><h2>Entrega al cliente</h2><p>El cliente revisa los datos y firma en la pantalla.</p></div><span className="field-handover-mark">✓ Trabajo listo</span></div>
         <div className="field-handover-summary"><strong>{selectedWork?.code} · {selectedWork?.name}</strong><span>{selectedWork?.client} · Checklist completado</span></div>
         <div className="field-customer-fields">
           <label className="field-input-label">Nombre del cliente<input autoComplete="name" value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Nombre y apellido" /></label>
@@ -399,7 +466,7 @@ export default function FieldPage({ works, catalog, owner }: {
         <p className="field-form-hint">La firma, el RUT y la fecha se adjuntan al parte y se envían al backend junto con el checklist.</p>
         {error && <div className="field-error" role="alert">{error}</div>}
         {notice && <div className="field-notice" role="status">{notice}</div>}
-        <div className="field-handover-actions"><button type="button" className="button button-outline field-back-button" disabled={saving} onClick={() => { setError(""); setHasSignature(false); setCustomerConfirmed(false); setStep(1); }}>← Volver al checklist</button><button type="button" className="field-primary-action" disabled={!selectedWork || saving || !queueReady} onClick={() => void saveReport(true)}>{saving ? "Guardando entrega..." : "Finalizar trabajo y guardar firma"}<span>{saving ? "" : "✓"}</span></button></div>
+        <div className="field-handover-actions"><button type="button" className="button button-outline field-back-button" disabled={saving} onClick={() => { setError(""); setHasSignature(false); setCustomerConfirmed(false); setStep(2); }}>← Volver a la revisión</button><button type="button" className="field-primary-action" disabled={!selectedWork || saving || !queueReady} onClick={() => void saveReport(true)}>{saving ? "Guardando entrega..." : "Finalizar trabajo y guardar firma"}<span>{saving ? "" : "✓"}</span></button></div>
       </section>}
 
       <section className="field-queue panel">

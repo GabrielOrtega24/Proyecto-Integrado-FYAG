@@ -11,6 +11,7 @@ from app_auth.permissions import (
 from .borradores import TIPOS_COMPRA_AFECTA, confirmacion_habilitada, guardar_compra
 from .confirmacion import confirmar_compra
 from .guias import GuiaYaFacturada, GuiasSinConfiguracion, conciliacion_habilitada
+from .listado import pagina_compras, parametros_listado
 from .serializers import CompraBorradorSerializer, CompraResumenSerializer
 
 
@@ -93,6 +94,7 @@ class DocumentoCompraView(APIView):
             raise ValidationError({"tipo_doc": "Selecciona FACTURA, BOLETA o GUIA_DESPACHO."})
 
         propios = request.user.rol.nombre_rol == ROL_BODEGA
+        termino, pagina, cantidad, paginado = parametros_listado(request)
         with connection.cursor() as cursor:
             cursor.execute(
                 """
@@ -104,10 +106,11 @@ class DocumentoCompraView(APIView):
                 JOIN proveedores AS p USING (id_proveedor)
                 WHERE d.tipo_doc = %s
                   AND (NOT %s OR d.id_usuario_creador = %s)
+                  AND (%s = '' OR strpos(lower(d.folio_documento || ' ' || p.razon_social), lower(%s)) > 0)
                 ORDER BY d.fecha_ingreso DESC, d.id_documento_compra DESC
-                LIMIT 50
+                LIMIT %s OFFSET %s
                 """,
-                (tipo_doc, propios, request.user.pk),
+                (tipo_doc, propios, request.user.pk, termino, termino, cantidad + paginado, (pagina - 1) * cantidad),
             )
             columnas = [columna[0] for columna in cursor.description]
             compras = [dict(zip(columnas, fila)) for fila in cursor.fetchall()]
@@ -134,9 +137,12 @@ class DocumentoCompraView(APIView):
                     for id_guia, id_factura in cursor.fetchall():
                         compras_por_id[id_guia]["id_factura_conciliada"] = id_factura
 
-        return Response(CompraResumenSerializer(compras, many=True).data)
+        return Response(pagina_compras(CompraResumenSerializer(compras, many=True).data, pagina, cantidad, paginado))
 
     def post(self, request):
+        return self.guardar(request)
+
+    def guardar(self, request, id_documento=None):
         serializer = CompraBorradorSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         datos = serializer.validated_data
@@ -150,7 +156,10 @@ class DocumentoCompraView(APIView):
                     raise GuiasPendientesDeConfiguracion()
 
         try:
-            compra = guardar_compra(datos, request.user.pk)
+            compra = guardar_compra(datos, request.user.pk, id_documento=id_documento,
+                                    solo_propias=request.user.rol.nombre_rol == ROL_BODEGA)
+        except LookupError as error:
+            raise NotFound(str(error)) from error
         except GuiaYaFacturada as error:
             return Response({"detail": str(error)}, status=status.HTTP_409_CONFLICT)
         except ValueError as error:
@@ -166,8 +175,39 @@ class DocumentoCompraView(APIView):
             raise
 
         return Response(
-            CompraResumenSerializer(compra).data, status=status.HTTP_201_CREATED
+            CompraResumenSerializer(compra).data,
+            status=status.HTTP_200_OK if id_documento else status.HTTP_201_CREATED
         )
+
+
+class BorradorCompraDetalleView(DocumentoCompraView):
+    http_method_names = ["get", "patch", "head", "options"]
+
+    def get(self, request, id_documento):
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT tipo_doc, id_proveedor, folio_documento, fecha_emision, fecha_vencimiento,
+                       descuento_general_pct, desc_pronto_pago_pct
+                FROM documentos_compra WHERE id_documento_compra = %s AND estado_documento = 'BORRADOR'
+                  AND tipo_doc IN ('FACTURA', 'BOLETA', 'GUIA_DESPACHO') AND (NOT %s OR id_usuario_creador = %s)
+                """, (id_documento, request.user.rol.nombre_rol == ROL_BODEGA, request.user.pk))
+            documento = cursor.fetchone()
+            if not documento:
+                raise NotFound("No se encontró el borrador.")
+            datos = dict(zip((col[0] for col in cursor.description), documento))
+            cursor.execute("""
+                SELECT id_articulo, cantidad, precio_unitario_lista, desc_1_pct, desc_2_pct, desc_3_pct
+                FROM lineas_compra WHERE id_documento_compra = %s ORDER BY id_linea_compra
+                """, (id_documento,))
+            columnas = [col[0] for col in cursor.description]
+            datos["lineas"] = [dict(zip(columnas, fila)) for fila in cursor.fetchall()]
+            if request.user.rol.nombre_rol != ROL_BODEGA and datos["tipo_doc"] == "FACTURA" and conciliacion_habilitada(cursor):
+                cursor.execute("SELECT id_guia FROM facturas_guias_compra WHERE id_factura = %s ORDER BY id_guia", (id_documento,))
+                datos["ids_guias"] = [fila[0] for fila in cursor.fetchall()]
+        return Response(datos)
+
+    def patch(self, request, id_documento):
+        return self.guardar(request, id_documento)
 
 
 class ConfirmacionCompraView(APIView):
