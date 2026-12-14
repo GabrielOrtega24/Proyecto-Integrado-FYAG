@@ -1,0 +1,8 @@
+.m05 .toolbar select{min-height:40px;padding:0 8px;background:var(--field);border:1px solid var(--outline)}
+.m05 .m05-message{padding:0 var(--sp-4) var(--sp-4)}
+.m05-form{display:grid;gap:var(--sp-4);margin-top:var(--sp-4)}
+.m05-form .field input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--blue)}
+.m05-error{color:var(--error)}
+.m05-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-4)}
+.m05-perms dt{font-weight:650}
+.m05-perms dd{margin-bottom:var(--sp-2)}

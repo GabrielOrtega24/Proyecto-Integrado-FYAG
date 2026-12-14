@@ -1,0 +1,86 @@
+.fy-lists{min-width:0}
+.fy-lists.fy-narrow{max-width:1110px}
+.fy-lists .fy-inline,.fy-lists .fy-filters,.fy-lists .fy-alert-row,.fy-receivable{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+}
+.fy-lists .fy-inline{gap:6px 12px}
+.fy-lists .fy-inline .btn{line-height:1.25}
+.fy-lists .fy-filters{padding:16px 18px}
+.fy-filters .find{flex:1 1 256px;min-width:0;max-width:430px}
+.fy-filters .find input{height:auto}
+.fy-filters select{
+  padding:8px 30px 8px 11px;
+  min-height:42px;
+  border:1px solid var(--outline);
+  color:var(--secondary);
+  background-color:var(--surface);
+  font-size:14px;
+  max-width:100%;
+}
+.fy-filters [aria-pressed="true"]{background:var(--error-bg);color:var(--error);border-color:var(--error)}
+.fy-filters small{margin-left:auto;font-size:13px}
+.fy-summary{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  margin:18px 0 0;
+  padding:16px 0;
+  border:1px solid var(--line);
+  background:var(--surface);
+  border-radius:13px;
+}
+.fy-summary div{padding:0 20px}
+.fy-summary div+div{border-left:1px solid var(--line)}
+.fy-summary dt{font-size:13px;color:var(--muted);font-weight:540}
+.fy-summary dd,.fy-receivable strong{font-size:21px;font-weight:650;letter-spacing:-.4px;margin:4px 0 0}
+.fy-summary div:last-child dd{color:var(--blue)}
+.fy-lists .fy-alert-row{padding:14px 18px;justify-content:space-between}
+.fy-alert-row+.fy-alert-row{border-top:1px solid var(--line)}
+.fy-alert-link{
+  text-align:left;
+  display:grid;
+  align-items:center;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  gap:14px;
+  flex:1 1 340px;
+  min-width:0;
+  padding:8px;
+}
+.fy-alert-link b{font-size:15px}
+.fy-alert-link small{margin-top:3px;font-size:13px}
+.fy-alert-link:hover{background:var(--soft);color:var(--blue)}
+.fy-receivable{
+  margin-top:18px;
+  padding:18px 20px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:12px;
+}
+.fy-receivable div{flex:1 1 210px}
+.fy-reports{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));max-width:1260px}
+.fy-report{padding:24px;display:flex;align-items:flex-start;flex-direction:column}
+.fy-report h2{margin-top:16px}
+.fy-report p{flex:1;margin-bottom:20px}
+@media(max-width:850px){
+  .fy-lists .fy-inline{justify-content:flex-end;gap:8px}
+  .fy-lists .fy-inline .btn,.fy-lists td .btn,.fy-filters select{min-height:44px}
+  .fy-lists .fy-filters{padding:14px}
+  .fy-lists .fy-filters .find{max-width:none;flex-basis:100%}
+  .fy-lists .fy-alert-row{padding:12px}
+  .fy-reports{gap:12px}
+}
+@media(max-width:620px){
+  .fy-summary{display:flex;flex-direction:column;gap:7px;padding:12px 14px}
+  .fy-summary div{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:0}
+  .fy-summary div+div{border:0}
+  .fy-summary dd{font-size:17px;margin:0}
+  .fy-lists .fy-filters select{flex:1 1 168px}
+  .fy-lists td{flex-wrap:wrap}
+  .fy-lists td:has(.fy-inline){justify-content:flex-start}
+  .fy-lists td .fy-inline{justify-content:flex-start}
+  .fy-lists td:has(.fy-inline):before{width:100%}
+  .fy-lists td .entry{min-width:0;overflow-wrap:anywhere}
+  .fy-alert-row .fy-inline{justify-content:flex-start;padding-left:8px}
+}
