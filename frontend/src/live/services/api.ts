@@ -153,6 +153,7 @@ function normalizeInventoryItem(item: InventoryItemResponse): InventoryItem {
     ...fields,
     id: toText(fields.id),
     stock: toNumber(fields.stock),
+    stockComprometido: fields.stockComprometido == null ? undefined : toNumber(fields.stockComprometido),
     stockDisponible: fields.stockDisponible == null ? undefined : toNumber(fields.stockDisponible),
     stockStatus:
       fields.stockStatus === "CRITICAL" || fields.stockStatus === "LOW" || fields.stockStatus === "OK"
@@ -179,7 +180,7 @@ function normalizeWork(raw: RawRecord): Work {
   };
 }
 
-/** `ObraTecnicoSerializer` no expone responsable; el técnico es quien consulta. */
+/** `ObraTecnicoSerializer` expone `assignedTo` (técnico responsable) sin costos. */
 function normalizeFieldWork(raw: RawRecord, assignedTo: string): FieldWork {
   return {
     id: toText(raw.id),
@@ -188,7 +189,7 @@ function normalizeFieldWork(raw: RawRecord, assignedTo: string): FieldWork {
     client: toText(raw.client),
     clientId: raw.clientId == null ? undefined : toNumber(raw.clientId),
     status: toWorkStatus(raw.status),
-    assignedTo: assignedTo || "Sin asignar"
+    assignedTo: toText(raw.assignedTo) || assignedTo || "Sin asignar"
   };
 }
 

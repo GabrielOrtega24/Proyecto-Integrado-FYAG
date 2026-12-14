@@ -6,13 +6,13 @@ import { Public } from "../features/Public";
 import { Masters } from "../features/maestros/Masters";
 import { Dashboard } from "../features/Works";
 import { sections, money } from "../domain/model.mjs";
-import { api } from "./services/api";
+import { api, request } from "./services/api";
 import { loginWithRut, normalizeAuthUser } from "./services/auth";
 import { clearTokens, closeSession, getAccessToken } from "./services/authSession";
 import { fieldOwner, readFieldCache, readFieldProfile, saveFieldCache, saveFieldProfile } from "./services/offlineReports";
 import { validRut } from "../domain/rut.mjs";
 import { normalizeRut } from './utils/rut';
-import { createMasterService, LiveSections } from "./LiveSections";
+import { createMasterService, LiveSections, Mutation } from "./LiveSections";
 import PurchasesPage from "./PurchasesPage";
 import CardexOperations from "./CardexOperations";
 import FieldPage from "./FieldPage";
@@ -51,6 +51,7 @@ export default function LiveApp() {
  const [failed,setFailed] = useState([]);
  const [loading,setLoading] = useState(false);
  const [dialog,show] = useState("");
+ const [reserveItem,setReserveItem] = useState(null);
  const [query,setQuery] = useState("");
  const [read,setRead] = useState([]);
  const [dirty,setDirty] = useState(false);
@@ -158,10 +159,18 @@ export default function LiveApp() {
    if(page==="resumen")return data.summary?<Dashboard ctx={context}/>:<Empty title="Resumen sin datos disponibles"/>;
    if(page==="alertas")return <><Head title="Alertas"/><Panel>{notifications.length?notifications.map(n=><p key={n.id}><B kind="link" onClick={()=>go(n.to)}>{n.detail}</B></p>):<Empty title="Sin alertas de inventario"/>}</Panel></>;
    if(page==="maestros"||page==="usuarios"||page==="inventario"&&["catalogo","categorías"].includes(sub))return <Masters ctx={context}/>;
-   if(page==="inventario")return <><Head title="Inventario" sub="Existencias físicas y disponibles."><B i="settings" onClick={()=>go("inventario/catalogo")}>Mantención de catálogo</B></Head>
-    <Panel><Data caption="Artículos" heads={["Artículo","Ubicación","Físico","Disponible","Mínimo","Estado"]} rows={data.items.map(i=>[
-      i.sku+" | "+i.name,i.location,i.stock+" "+i.unit,i.stockDisponible==null?"—":i.stockDisponible+" "+i.unit,i.minimumStock+" "+i.unit,<Badge tone={stockLevels[i.stockStatus]?.tone}>{stockLevels[i.stockStatus]?.label??"Sin estado"}</Badge>
-    ])}/></Panel></>;
+   if(page==="inventario"){
+    const canReserve=admin||r==="B";
+    return <><Head title="Inventario" sub="Existencias físicas y disponibles."><B i="settings" onClick={()=>go("inventario/catalogo")}>Mantención de catálogo</B></Head>
+     <Panel><Data caption="Artículos" heads={["Artículo","Ubicación","Físico","Comprometido","Disponible","Mínimo","Estado",...(canReserve?["Acciones"]:[])]} rows={data.items.map(i=>[
+      i.sku+" | "+i.name,i.location,i.stock+" "+i.unit,
+      i.stockComprometido==null?"—":i.stockComprometido+" "+i.unit,
+      i.stockDisponible==null?"—":i.stockDisponible+" "+i.unit,
+      i.minimumStock+" "+i.unit,
+      <Badge tone={stockLevels[i.stockStatus]?.tone}>{stockLevels[i.stockStatus]?.label??"Sin estado"}</Badge>,
+      ...(canReserve?[<B kind="link" onClick={()=>setReserveItem(i)}>Reservar</B>]:[])
+     ])}/></Panel></>;
+   }
    if(page==="obras"){
     const work = list.find(w=>w.id===sub);
     if(work)return <WorkDetail workId={work.id} canChangeStatus={canCreateWork} isAdmin={admin} canEdit={confirmed||r==="S"}
@@ -191,6 +200,12 @@ export default function LiveApp() {
      <div id="results">{destinations.filter(([label])=>label.toLowerCase().includes(query.toLowerCase().trim())).slice(0,25).map(([label,dest])=><button type="button" key={dest} onClick={()=>go(dest)}>{label}</button>)}</div>
    </Dialog>}
    {dialog==="new-work"&&<NewWork admin={admin} close={()=>show("")} onSaved={work=>{refresh();go("obras/"+work.id);}}/>}
+   {reserveItem&&<Mutation title={"Reservar stock · "+reserveItem.sku} close={()=>setReserveItem(null)} done={()=>{setReserveItem(null);refresh();}}
+    fields={[
+     ["stock_comprometido","Unidades comprometidas","number",null,reserveItem.stockComprometido??0,{min:0,max:reserveItem.stock}],
+     ["motivo","Motivo de la reserva","text",null,"",{minLength:5,maxLength:200}]
+    ]}
+    save={values=>request("/inventory/items/"+reserveItem.id+"/reserve/",{method:"POST",body:JSON.stringify(values)})}/>}
  </div>;
 }
 

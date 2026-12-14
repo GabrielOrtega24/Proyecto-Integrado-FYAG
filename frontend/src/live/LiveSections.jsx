@@ -74,7 +74,7 @@ function Table({title,columns,rows,action}){
   rows={rows.map(row=>columns.map(([,value])=>typeof value==="function"?value(row):(row[value]??"—")).concat(action?[action(row)]:[]))}/>:<Empty title="Sin registros"/>}</Panel>;
 }
 
-function Mutation({title,fields,save,close,done}){
+export function Mutation({title,fields,save,close,done}){
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
  const lock=useRef(false);
  async function submit(event){

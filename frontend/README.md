@@ -63,6 +63,6 @@ Inicia Django con la base local de pruebas y verifica que /api/v1/health/ respon
 
 El proxy utiliza http://127.0.0.1:8000 por defecto. El inicio de sesión principal autentica contra Django y Maestros comparte esa misma sesión. El frontend compilado debe servirse junto a /api/v1 o configurarse antes de compilar con VITE_API_BASE_URL.
 
-FYAG-M05.html conserva la demostración portátil original. Para regenerarla desde este código, ejecuta npm run build:demo y luego npm run portable.
+FYAG-M05.html conserva la demostración portátil original (congelada). El build actual es npm run build y siempre monta la app conectada a Django; el modo demo que generaba la app vieja con datos inventados quedó bloqueado.
 
 El backend actual carece de una ruta para registrar y cotizar requerimientos levantados en terreno. Las compras usan las operaciones de creación y confirmación disponibles. La API de documentos de compra carece de una ruta para editar borradores existentes.

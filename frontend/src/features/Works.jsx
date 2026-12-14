@@ -72,7 +72,7 @@ function Metrics({ctx,ongoing}) {
     ['Obras en proceso', ongoing.length, 'briefcase-business', 'blue','obras/activas','De '+list.length+' obras registradas'],
     ['Cobros del mes', money(ctx.user?ctx.summary?.monthlyRevenue:18640000), 'arrow-down-left','green','finanzas',ctx.user?'Cobros registrados':'Clientes | Diciembre'],
     ['Pagos del mes', money(ctx.user?ctx.summary?.monthlyCosts:11320000), 'arrow-up-right','violet','finanzas/pagar',ctx.user?'Pagos registrados':'Proveedores | Diciembre'],
-    ['Stock crítico',ctx.user?ctx.summary?.lowStockCount:criticalItems(stockList).length,'package-x','amber','inventario/critico',ctx.user?'Stock físico y mínimo':'Disponible ≤ mínimo']
+    ['Stock crítico',ctx.user?ctx.summary?.lowStockCount:criticalItems(stockList).length,'package-x','amber','inventario/critico','Disponible ≤ mínimo']
   ];
   return <div className="workMetrics">{tiles.map(([name,value,icon,tone,to,note])=>
     <button key={name} onClick={()=>go(to)} className="panel">

@@ -14,6 +14,8 @@ export interface InventoryItem {
   name: string;
   category: string;
   stock: number;
+  /** Reserva manual de Bodega (`stock_comprometido`). */
+  stockComprometido?: number;
   /** Disponible = físico - comprometido. Lo calcula el backend (`stock_disponible`). */
   stockDisponible?: number;
   /** Clasificación del backend sobre el disponible: CRITICAL, LOW u OK. */

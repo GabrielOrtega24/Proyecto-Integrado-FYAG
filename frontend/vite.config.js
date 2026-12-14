@@ -1,10 +1,14 @@
 import {defineConfig} from 'vite'
 import {resolve} from 'node:path'
 export default defineConfig(async ({mode})=>{
+ // El modo demo montaba la app vieja con datos inventados: no debe poder
+ // compilarse ni presentarse como entregable.
+ if(mode==='demo'||process.env.FYAG_MODE==='demo')
+   throw new Error('El modo demo produce la app vieja con datos inventados. Usa `npm run build` para la app conectada a Django.')
  const plugin='@tailwindcss/vite'
  // Usa por defecto los estilos incluidos en el ZIP.
  const offline=mode!=='tailwind'
- const live=mode!=='demo' && process.env.FYAG_MODE!=='demo'
+ const live=true
  const api=live?(process.env.FYAG_M05_DJANGO||'http://127.0.0.1:8000'):undefined
  if(api&&!/^http:\/\/(127\.0\.0\.1|localhost):[0-9]+$/.test(api))
    throw new Error('Usa una instancia Django de prueba en localhost.')

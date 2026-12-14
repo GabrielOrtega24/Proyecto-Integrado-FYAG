@@ -9,8 +9,7 @@
     "build:offline": "vite build --mode offline",
     "test": "node --test tests/*.test.mjs",
     "portable": "node empaquetar.mjs",
-    "test:browser": "node tests/m05.cjs",
-    "build:demo": "vite build --mode demo"
+    "test:browser": "node tests/m05.cjs"
   },
   "dependencies": {
     "jszip": "3.10.1",

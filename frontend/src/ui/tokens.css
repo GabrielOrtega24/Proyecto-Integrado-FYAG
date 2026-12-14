@@ -117,7 +117,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .meta-separator{opacity:.4;font-weight:400;margin-inline:.16em;white-space:pre}
 :root .settings-section{margin-top:0;border-top:0;padding-top:0}
 @media(max-width:720px){
- .deskhead .who,.mobilehead .who{display:block;max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+ .deskhead .who,.mobilehead .who{max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
  .deskhead .who small,.mobilehead .who small{font-size:10px}
  .deskhead .person,.mobilehead .person{gap:7px}
  .deskhead .person .avatar,.mobilehead .person .avatar{width:32px;height:32px;flex-shrink:0}
