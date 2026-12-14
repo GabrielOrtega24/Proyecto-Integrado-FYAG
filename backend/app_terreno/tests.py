@@ -21,7 +21,7 @@ from rest_framework.test import APIClient
 from app_auditoria.models import BitacoraAuditoria
 from app_auth.models import Rol, Usuario
 from app_auth.permissions import ROL_ADMIN_GENERAL, ROL_BODEGA, ROL_CONSULTA, ROL_SUPERVISOR, ROL_TECNICO
-from app_cardex.models import MovimientoCardex
+from app_cardex.models import EgresoObra, MovimientoCardex
 from app_maestros.models import Articulo, Categoria, Cliente
 from app_obras.models import Obra
 from app_obras.services import obra_tiene_hoja_firmada
@@ -192,6 +192,136 @@ class OperacionTerrenoPWATests(TestCase):
         resp_disc = bodega_client.get(reverse("terreno-discrepancias"))
         self.assertEqual(resp_disc.status_code, 200)
         self.assertEqual(len(resp_disc.json()), 1)
+
+    def _sincronizar_discrepancia(self, cantidad="5.00"):
+        """Deja una discrepancia RN-19 real, creada por el flujo offline del técnico."""
+        tec_client = self._cliente(self.tecnico)
+        resp = tec_client.post(
+            reverse("terreno-sync-offline"),
+            {
+                "id_obra": self.obra.pk,
+                "uuid_offline_pwa": str(uuid.uuid4()),
+                "horas_hombre_registradas": "1.00",
+                "gps_latitud": "-36.606600",
+                "gps_longitud": "-72.103400",
+                "checklists": [
+                    {
+                        "tipo_equipo_frigorifico": "COMPRESOR_NH3",
+                        "respuestas_botones_json": {"equipo_limpio": "SI"},
+                    }
+                ],
+                "consumos": [
+                    {"id_articulo": self.articulo.pk, "cantidad_utilizada": cantidad}
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json()["resultados"][0]["discrepancias_stock"], 1)
+        return ConsumoMaterial.objects.get(alerta_discrepancia_stock=True)
+
+    def _resolver(self, consumo, accion, motivo, usuario=None):
+        return self._cliente(usuario or self.bodega).post(
+            reverse("terreno-resolver-discrepancia", args=[consumo.pk]),
+            {"accion": accion, "motivo": motivo},
+            format="json",
+        )
+
+    def test_rn19_bodega_registra_el_consumo_real_de_una_discrepancia(self):
+        consumo = self._sincronizar_discrepancia("5.00")
+        # Llega reposición: ahora hay stock real para respaldar el consumo reportado.
+        self.articulo.stock_fisico = Decimal("10.00")
+        self.articulo.save(update_fields=["stock_fisico"])
+        self.obra.refresh_from_db()
+        costo_antes = self.obra.costo_acumulado_real
+
+        resp = self._resolver(
+            consumo, "REGISTRAR_CONSUMO", "Se confirmó la salida real del material."
+        )
+
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json()["estado_discrepancia"], "REGULARIZADA")
+        self.assertEqual(resp.json()["resuelto_por"], "Bodega")
+
+        self.articulo.refresh_from_db()
+        self.obra.refresh_from_db()
+        self.assertEqual(self.articulo.stock_fisico, Decimal("5.00"))
+        self.assertEqual(
+            self.obra.costo_acumulado_real, costo_antes + Decimal("75000.00")
+        )
+
+        consumo.refresh_from_db()
+        self.assertIsNotNone(consumo.movimiento_resolucion_id)
+        movimiento = MovimientoCardex.objects.get(pk=consumo.movimiento_resolucion_id)
+        self.assertEqual(movimiento.tipo_movimiento, "EGRESO_OBRA")
+        self.assertEqual(movimiento.cantidad, Decimal("-5.00"))
+        self.assertTrue(EgresoObra.objects.filter(movimiento=movimiento).exists())
+        self.assertEqual(consumo.usuario_resolucion, self.bodega)
+        self.assertTrue(
+            BitacoraAuditoria.objects.filter(accion="RESOLVER_DISCREPANCIA_RN19").exists()
+        )
+
+    def test_rn19_no_regulariza_si_el_stock_sigue_insuficiente(self):
+        consumo = self._sincronizar_discrepancia("5.00")
+
+        resp = self._resolver(consumo, "REGISTRAR_CONSUMO", "Intento sin reposición.")
+
+        self.assertEqual(resp.status_code, 400, resp.content)
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.stock_fisico, Decimal("2.00"))
+        consumo.refresh_from_db()
+        self.assertEqual(consumo.estado_discrepancia, "PENDIENTE")
+        self.assertFalse(MovimientoCardex.objects.exists())
+
+    def test_rn19_rechazo_exige_motivo_y_no_toca_el_stock(self):
+        consumo = self._sincronizar_discrepancia("5.00")
+
+        sin_motivo = self._resolver(consumo, "RECHAZAR", "   ")
+        self.assertEqual(sin_motivo.status_code, 400, sin_motivo.content)
+
+        resp = self._resolver(consumo, "RECHAZAR", "El técnico usó material de su vehículo.")
+
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertEqual(resp.json()["estado_discrepancia"], "RECHAZADA")
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.stock_fisico, Decimal("2.00"))
+        consumo.refresh_from_db()
+        self.assertIsNone(consumo.movimiento_resolucion_id)
+        self.assertFalse(MovimientoCardex.objects.exists())
+
+        # La resuelta sale de la cola pendiente y queda consultable por estado.
+        bodega_client = self._cliente(self.bodega)
+        pendientes = bodega_client.get(reverse("terreno-discrepancias"))
+        self.assertEqual(pendientes.json(), [])
+        historico = bodega_client.get(
+            reverse("terreno-discrepancias"), {"estado": "RECHAZADA"}
+        )
+        self.assertEqual(len(historico.json()), 1)
+        self.assertEqual(historico.json()[0]["estado_discrepancia"], "RECHAZADA")
+
+    def test_rn19_no_se_puede_resolver_dos_veces(self):
+        consumo = self._sincronizar_discrepancia("5.00")
+        primera = self._resolver(consumo, "RECHAZAR", "Reporte duplicado del técnico.")
+        self.assertEqual(primera.status_code, 200, primera.content)
+
+        segunda = self._resolver(consumo, "REGISTRAR_CONSUMO", "Segundo intento.")
+
+        self.assertEqual(segunda.status_code, 409, segunda.content)
+        self.assertEqual(
+            BitacoraAuditoria.objects.filter(accion="RESOLVER_DISCREPANCIA_RN19").count(), 1
+        )
+
+    def test_rn19_el_tecnico_no_puede_resolver_discrepancias(self):
+        consumo = self._sincronizar_discrepancia("5.00")
+
+        resp = self._resolver(
+            consumo, "RECHAZAR", "Intento del técnico.", usuario=self.tecnico
+        )
+
+        self.assertEqual(resp.status_code, 403, resp.content)
+        consumo.refresh_from_db()
+        self.assertEqual(consumo.estado_discrepancia, "PENDIENTE")
+
 
     def test_hoja_online_descuenta_stock_y_evidencia_firma_habilita_cierre_obra(self):
         tec_client = self._cliente(self.tecnico)

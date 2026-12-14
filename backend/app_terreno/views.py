@@ -1,6 +1,6 @@
 from django.db.models import Q
 from django.http import HttpResponse
-from rest_framework import generics, status
+from rest_framework import generics, permissions, status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
@@ -12,6 +12,7 @@ from app_auth.permissions import (
     ROL_ADMIN_GENERAL,
     ROL_BODEGA,
     ROL_CONSULTA,
+    ROL_FINANZAS,
     ROL_SUPERVISOR,
     ROL_TECNICO,
 )
@@ -19,16 +20,28 @@ from app_maestros.models import Articulo
 from app_maestros.serializers import ArticuloTecnicoSerializer
 from app_obras.models import Obra
 
-from .models import ConsumoMaterial, HojaServicio
+from .models import ConsumoMaterial, HojaServicio, RequerimientoTerreno
 from .serializers import (
     ConsumoMaterialDetalleSerializer,
+    CotizarRequerimientoSerializer,
+    CreacionRequerimientoSerializer,
     EvidenciaDetalleSerializer,
     HojaServicioCreacionSerializer,
     HojaServicioDetalleSerializer,
     ObraTecnicoSerializer,
+    RechazoRequerimientoSerializer,
+    RequerimientoTerrenoSerializer,
+    ResolucionDiscrepanciaSerializer,
     SubidaEvidenciaSerializer,
 )
-from .services import adjuntar_evidencia_hoja, registrar_o_sincronizar_hoja_servicio
+from .services import (
+    adjuntar_evidencia_hoja,
+    cotizar_requerimiento,
+    crear_requerimiento,
+    rechazar_requerimiento,
+    registrar_o_sincronizar_hoja_servicio,
+    resolver_discrepancia,
+)
 from .comprobante import despachar_comprobante, generar_comprobante_pdf
 
 
@@ -244,7 +257,10 @@ class HojaServicioComprobanteView(APIView):
 
 class DiscrepanciasStockView(generics.ListAPIView):
     """
-    GET /api/v1/field/discrepancies/ — Alertas de consumo offline sin stock para Bodega (RN-19).
+    GET /api/v1/field/discrepancies/ — Discrepancias de consumo offline (RN-19).
+
+    Por defecto devuelve solo las pendientes de revisión; `?estado=` permite
+    consultar las regularizadas, las rechazadas o todas.
     """
 
     serializer_class = ConsumoMaterialDetalleSerializer
@@ -258,6 +274,135 @@ class DiscrepanciasStockView(generics.ListAPIView):
             .select_related("articulo", "hoja_servicio__obra")
             .order_by("-id_consumo")
         )
+        estado = (self.request.query_params.get("estado") or "PENDIENTE").upper()
+        if estado in ("PENDIENTE", "REGULARIZADA", "RECHAZADA"):
+            qs = qs.filter(estado_discrepancia=estado)
+        elif estado != "TODAS":
+            raise ValidationError(
+                {"estado": "Usa PENDIENTE, REGULARIZADA, RECHAZADA o TODAS."}
+            )
         if self.request.user.rol.nombre_rol == ROL_SUPERVISOR:
             qs = qs.filter(hoja_servicio__obra__supervisor=self.request.user)
         return qs
+
+
+class ResolverDiscrepanciaView(APIView):
+    """POST /api/v1/field/discrepancies/<id>/resolve/ — cierra una discrepancia RN-19.
+
+    Bodega decide si el consumo reportado existió (se registra contra stock e
+    imputa a la obra) o si el reporte era incorrecto (se rechaza sin tocar el
+    inventario). La decisión queda con motivo, responsable y bitácora.
+    """
+
+    permission_classes = [ProhibirBorradoFisicoPermission, RBACPorRolPermission]
+    roles_permitidos = (ROL_ADMIN_GENERAL, ROL_BODEGA)
+
+    def post(self, request, id_consumo):
+        serializer = ResolucionDiscrepanciaSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        consumo = resolver_discrepancia(
+            consumo_id=id_consumo,
+            usuario=request.user,
+            accion=serializer.validated_data["accion"],
+            motivo=serializer.validated_data["motivo"],
+            ip_origen=request.META.get("REMOTE_ADDR"),
+        )
+        return Response(ConsumoMaterialDetalleSerializer(consumo).data)
+
+
+ROLES_LECTURA_REQUERIMIENTO = (
+    ROL_ADMIN_GENERAL,
+    ROL_FINANZAS,
+    ROL_SUPERVISOR,
+    ROL_TECNICO,
+)
+ROLES_LEVANTAMIENTO = (ROL_ADMIN_GENERAL, ROL_SUPERVISOR, ROL_TECNICO)
+ROLES_RESOLUCION_REQUERIMIENTO = (ROL_ADMIN_GENERAL, ROL_FINANZAS)
+
+
+class RequerimientosTerrenoView(generics.ListCreateAPIView):
+    """GET/POST /api/v1/field/requirements/ — levantamiento de necesidades en terreno.
+
+    El técnico ve solo lo que levantó; el supervisor lo propio y lo de sus obras.
+    Administración y Finanzas ven todo el pipeline.
+    """
+
+    serializer_class = RequerimientoTerrenoSerializer
+    permission_classes = [ProhibirBorradoFisicoPermission, RBACPorRolPermission]
+    roles_permitidos = ROLES_LECTURA_REQUERIMIENTO
+    pagination_class = None
+
+    def get_permissions(self):
+        if self.request.method not in permissions.SAFE_METHODS:
+            self.roles_permitidos = ROLES_LEVANTAMIENTO
+        return super().get_permissions()
+
+    def get_queryset(self):
+        queryset = (
+            RequerimientoTerreno.objects.select_related(
+                "cliente", "obra", "solicitante", "presupuesto", "usuario_resolucion"
+            )
+            .order_by("-creado_en", "-id_requerimiento")
+        )
+        rol = self.request.user.rol.nombre_rol
+        if rol == ROL_TECNICO:
+            queryset = queryset.filter(solicitante=self.request.user)
+        elif rol == ROL_SUPERVISOR:
+            queryset = queryset.filter(
+                Q(solicitante=self.request.user)
+                | Q(obra__supervisor=self.request.user)
+            )
+        estado = (self.request.query_params.get("estado") or "").upper()
+        if estado:
+            queryset = queryset.filter(estado=estado)
+        return queryset
+
+    def create(self, request, *args, **kwargs):
+        serializer = CreacionRequerimientoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        requerimiento = crear_requerimiento(
+            usuario=request.user,
+            datos=serializer.validated_data,
+            ip_origen=request.META.get("REMOTE_ADDR"),
+        )
+        return Response(
+            RequerimientoTerrenoSerializer(requerimiento).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CotizarRequerimientoView(APIView):
+    """POST /api/v1/field/requirements/<id>/quote/ — lo convierte en cotización."""
+
+    permission_classes = [ProhibirBorradoFisicoPermission, RBACPorRolPermission]
+    roles_permitidos = ROLES_RESOLUCION_REQUERIMIENTO
+
+    def post(self, request, id_requerimiento):
+        serializer = CotizarRequerimientoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        requerimiento = cotizar_requerimiento(
+            requerimiento_id=id_requerimiento,
+            usuario=request.user,
+            datos=serializer.validated_data,
+            ip_origen=request.META.get("REMOTE_ADDR"),
+        )
+        return Response(RequerimientoTerrenoSerializer(requerimiento).data)
+
+
+class RechazarRequerimientoView(APIView):
+    """POST /api/v1/field/requirements/<id>/reject/ — cierra sin cotizar."""
+
+    permission_classes = [ProhibirBorradoFisicoPermission, RBACPorRolPermission]
+    roles_permitidos = ROLES_RESOLUCION_REQUERIMIENTO
+
+    def post(self, request, id_requerimiento):
+        serializer = RechazoRequerimientoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        requerimiento = rechazar_requerimiento(
+            requerimiento_id=id_requerimiento,
+            usuario=request.user,
+            motivo=serializer.validated_data["motivo"],
+            ip_origen=request.META.get("REMOTE_ADDR"),
+        )
+        return Response(RequerimientoTerrenoSerializer(requerimiento).data)
+
