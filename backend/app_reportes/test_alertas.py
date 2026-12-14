@@ -189,8 +189,8 @@ class AlertasDashboardTests(TestCase):
         self.assertEqual(semaforo["critical"], 1)
         self.assertEqual(semaforo["low"], 1)
 
-    def test_resumen_cuenta_alertas_de_stock_por_disponible(self):
-        """El indicador del dashboard usa la misma regla que el semáforo."""
+    def test_resumen_cuenta_solo_criticos_y_el_semaforo_separa_los_bajos(self):
+        """El KPI "Stock crítico" cuenta solo CRITICAL; el LOW queda en el semáforo."""
         categoria = Categoria.objects.create(nombre="Alertas", codigo_prefijo="ALR")
         Articulo.objects.create(
             categoria=categoria, codigo_sku="ALR-CRIT", nombre="Crítico",
@@ -211,7 +211,7 @@ class AlertasDashboardTests(TestCase):
         resumen = self.api.get("/api/v1/dashboard/summary/")
 
         self.assertEqual(resumen.status_code, 200, resumen.data)
-        self.assertEqual(resumen.data["lowStockCount"], 2)
+        self.assertEqual(resumen.data["lowStockCount"], 1)
 
     def test_facturas_vencidas_por_vencer_y_sin_fecha(self):
         hoy = timezone.localdate()

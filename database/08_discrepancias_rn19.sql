@@ -7,26 +7,49 @@
 -- si el consumo existió (se registra contra stock e imputa a la obra) o si el
 -- reporte era incorrecto (se rechaza sin tocar el inventario).
 --
+-- Solo las discrepancias tienen estado: un consumo normal (con stock
+-- disponible) queda en NULL porque no hay nada que resolver.
+--
 -- Idempotente: se puede ejecutar varias veces.
 -- Ejecutar ANTES de desplegar el código que usa estas columnas.
 -- =============================================================================
 
 ALTER TABLE consumos_material
-    ADD COLUMN IF NOT EXISTS estado_discrepancia      VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE',
+    ADD COLUMN IF NOT EXISTS estado_discrepancia      VARCHAR(20) NULL,
     ADD COLUMN IF NOT EXISTS id_movimiento_resolucion BIGINT      NULL,
     ADD COLUMN IF NOT EXISTS id_usuario_resolucion    INTEGER     NULL,
     ADD COLUMN IF NOT EXISTS fecha_resolucion         TIMESTAMPTZ NULL,
     ADD COLUMN IF NOT EXISTS motivo_resolucion        VARCHAR(200) NULL;
 
+-- Bases donde 08 ya corrió con el default viejo ('PENDIENTE' NOT NULL).
+ALTER TABLE consumos_material
+    ALTER COLUMN estado_discrepancia DROP DEFAULT,
+    ALTER COLUMN estado_discrepancia DROP NOT NULL;
+
+UPDATE consumos_material
+   SET estado_discrepancia = 'PENDIENTE'
+ WHERE alerta_discrepancia_stock = TRUE
+   AND estado_discrepancia IS NULL;
+
+UPDATE consumos_material
+   SET estado_discrepancia = NULL
+ WHERE alerta_discrepancia_stock = FALSE
+   AND estado_discrepancia IS NOT NULL;
+
 DO $$
 BEGIN
-    IF NOT EXISTS (
+    IF EXISTS (
         SELECT 1 FROM pg_constraint WHERE conname = 'chk_consumos_estado_discrepancia'
     ) THEN
-        ALTER TABLE consumos_material
-            ADD CONSTRAINT chk_consumos_estado_discrepancia
-            CHECK (estado_discrepancia IN ('PENDIENTE', 'REGULARIZADA', 'RECHAZADA'));
+        ALTER TABLE consumos_material DROP CONSTRAINT chk_consumos_estado_discrepancia;
     END IF;
+
+    ALTER TABLE consumos_material
+        ADD CONSTRAINT chk_consumos_estado_discrepancia
+        CHECK (
+            estado_discrepancia IS NULL
+            OR estado_discrepancia IN ('PENDIENTE', 'REGULARIZADA', 'RECHAZADA')
+        );
 
     IF NOT EXISTS (
         SELECT 1 FROM pg_constraint WHERE conname = 'fk_consumos_movimiento_resolucion'
@@ -56,8 +79,14 @@ CREATE INDEX IF NOT EXISTS idx_consumos_estado_discrepancia
     ON consumos_material (estado_discrepancia)
     WHERE alerta_discrepancia_stock = TRUE;
 
--- Verificación: toda discrepancia debe tener un estado utilizable.
+-- Verificación: toda discrepancia debe tener un estado utilizable y ningún
+-- consumo normal debe conservar estado de discrepancia.
 SELECT estado_discrepancia, count(*) AS total
   FROM consumos_material
  WHERE alerta_discrepancia_stock = TRUE
  GROUP BY estado_discrepancia;
+
+SELECT count(*) AS consumos_normales_con_estado
+  FROM consumos_material
+ WHERE alerta_discrepancia_stock = FALSE
+   AND estado_discrepancia IS NOT NULL;

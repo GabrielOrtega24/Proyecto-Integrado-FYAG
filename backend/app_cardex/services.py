@@ -77,9 +77,15 @@ def ejecutar_despacho_seguro_a_obra(
     nuevo_stock = (articulo.stock_fisico - cantidad).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     costo_bodega_pmp = (cantidad * articulo.costo_promedio_pmp).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     valor_obra_lista = (cantidad * articulo.precio_lista).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    comprometido_anterior = articulo.stock_comprometido
+    nuevo_comprometido = max(
+        Decimal("0.00"),
+        (comprometido_anterior - cantidad).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+    )
 
     articulo.stock_fisico = nuevo_stock
-    articulo.save(update_fields=["stock_fisico"])
+    articulo.stock_comprometido = nuevo_comprometido
+    articulo.save(update_fields=["stock_fisico", "stock_comprometido"])
 
     costo_obra_anterior = obra.costo_acumulado_real
     obra.costo_acumulado_real = costo_obra_anterior + costo_bodega_pmp
@@ -114,10 +120,12 @@ def ejecutar_despacho_seguro_a_obra(
         accion="EGRESO_OBRA",
         valor_anterior={
             "stock_fisico": str(stock_anterior),
+            "stock_comprometido": str(comprometido_anterior),
             "costo_acumulado_real": str(costo_obra_anterior),
         },
         valor_nuevo={
             "stock_fisico": str(nuevo_stock),
+            "stock_comprometido": str(nuevo_comprometido),
             "costo_acumulado_real": str(obra.costo_acumulado_real),
             "obra": obra.codigo_obra,
             "costo_bodega_pmp": str(costo_bodega_pmp),

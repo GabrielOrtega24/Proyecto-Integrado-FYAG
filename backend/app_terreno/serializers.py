@@ -28,10 +28,18 @@ class ObraTecnicoSerializer(serializers.ModelSerializer):
     serviceType = serializers.CharField(source="tipo_servicio")
     status = serializers.CharField(source="estado_actual")
     createdAt = serializers.DateField(source="fecha_creacion")
+    assignedTo = serializers.SerializerMethodField()
 
     class Meta:
         model = Obra
-        fields = ["id", "code", "name", "client", "clientId", "location", "serviceType", "status", "createdAt"]
+        fields = [
+            "id", "code", "name", "client", "clientId", "location",
+            "serviceType", "status", "createdAt", "assignedTo",
+        ]
+
+    def get_assignedTo(self, obj) -> str:
+        tecnico = obj.tecnico_responsable
+        return tecnico.nombre_completo if tecnico else ""
 
 
 class ChecklistInputSerializer(serializers.Serializer):

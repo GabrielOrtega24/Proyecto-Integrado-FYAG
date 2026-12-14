@@ -22,6 +22,10 @@ class ArticuloInventarioSerializer(serializers.ModelSerializer):
         source="stock_fisico", max_digits=12, decimal_places=2,
         coerce_to_string=False, read_only=True,
     )
+    stockComprometido = serializers.DecimalField(
+        source="stock_comprometido", max_digits=12, decimal_places=2,
+        coerce_to_string=False, read_only=True,
+    )
     stockDisponible = serializers.DecimalField(
         source="stock_disponible", max_digits=12, decimal_places=2,
         coerce_to_string=False, read_only=True,
@@ -40,8 +44,8 @@ class ArticuloInventarioSerializer(serializers.ModelSerializer):
         model = Articulo
         fields = [
             "id", "sku", "name", "category", "categoryId", "stock",
-            "stockDisponible", "stockStatus", "minimumStock", "unit", "location",
-            "active", "image",
+            "stockComprometido", "stockDisponible", "stockStatus", "minimumStock",
+            "unit", "location", "active", "image",
         ]
 
     def update(self, instance, validated_data):
@@ -54,6 +58,23 @@ class ArticuloInventarioSerializer(serializers.ModelSerializer):
         raise serializers.ValidationError(
             "El catálogo todavía no admite almacenar imágenes de artículos."
         )
+
+
+class ReservaStockComprometidoSerializer(serializers.Serializer):
+    """Entrada de la reserva manual de Bodega sobre un artículo."""
+
+    stock_comprometido = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal("0.00"),
+    )
+    motivo = serializers.CharField(max_length=200)
+
+    def validate_motivo(self, value):
+        motivo = (value or "").strip()
+        if len(motivo) < 5:
+            raise serializers.ValidationError(
+                "Explica el motivo de la reserva (mínimo 5 caracteres)."
+            )
+        return motivo
 
 
 class CategoriaInventarioSerializer(serializers.ModelSerializer):

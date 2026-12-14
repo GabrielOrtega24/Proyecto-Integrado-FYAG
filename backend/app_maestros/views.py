@@ -1,5 +1,8 @@
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from rest_framework import generics, permissions
+from rest_framework.exceptions import ValidationError
+from rest_framework.response import Response
 
 from app_auditoria.services import registrar_bitacora_inmutable
 from app_auth.permissions import (
@@ -11,7 +14,11 @@ from app_auth.permissions import (
     ROL_SUPERVISOR,
 )
 
-from .inventario import ArticuloInventarioSerializer, CategoriaInventarioSerializer
+from .inventario import (
+    ArticuloInventarioSerializer,
+    CategoriaInventarioSerializer,
+    ReservaStockComprometidoSerializer,
+)
 from .models import Articulo, Categoria
 
 
@@ -118,6 +125,54 @@ class CategoriaInventarioView(CatalogoBaseView, generics.ListCreateAPIView):
                 "codigo_prefijo": categoria.codigo_prefijo,
             },
         )
+
+
+class ArticuloReservaView(generics.GenericAPIView):
+    """POST /api/v1/inventory/items/<pk>/reserve/ — reserva manual de stock comprometido.
+
+    La Bodega fija cuántas unidades quedan reservadas para obras o despachos
+    futuros. El despacho y el consumo en terreno liberan la reserva al consumir.
+    """
+
+    permission_classes = [ProhibirBorradoFisicoPermission, RBACPorRolPermission]
+    roles_permitidos = ROLES_ESCRITURA_CATALOGO
+    serializer_class = ReservaStockComprometidoSerializer
+
+    @transaction.atomic
+    def post(self, request, pk):
+        serializador = self.get_serializer(data=request.data)
+        serializador.is_valid(raise_exception=True)
+        articulo = get_object_or_404(
+            Articulo.objects.select_for_update().filter(activo=True), pk=pk
+        )
+        comprometido = serializador.validated_data["stock_comprometido"]
+        if comprometido > articulo.stock_fisico:
+            raise ValidationError(
+                {
+                    "stock_comprometido": (
+                        "El stock comprometido no puede superar el stock físico "
+                        f"({articulo.stock_fisico})."
+                    )
+                }
+            )
+
+        anterior = articulo.stock_comprometido
+        articulo.stock_comprometido = comprometido
+        articulo.save(update_fields=["stock_comprometido"])
+        registrar_bitacora_inmutable(
+            usuario=request.user,
+            entidad_afectada="articulos",
+            id_registro_afectado=articulo.pk,
+            accion="ACTUALIZAR_STOCK_COMPROMETIDO",
+            motivo=serializador.validated_data["motivo"],
+            valor_anterior={"stock_comprometido": f"{anterior:.2f}"},
+            valor_nuevo={
+                "stock_comprometido": f"{comprometido:.2f}",
+                "sku": articulo.codigo_sku,
+            },
+            ip_origen=request.META.get("REMOTE_ADDR"),
+        )
+        return Response(ArticuloInventarioSerializer(articulo).data)
 
 
 class CategoriaFichaView(CatalogoBaseView, generics.RetrieveUpdateAPIView):

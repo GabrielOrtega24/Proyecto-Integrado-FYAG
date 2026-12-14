@@ -88,6 +88,7 @@ def _registrar_consumo_en_terreno(
             cantidad_utilizada=cantidad,
             alerta_discrepancia_stock=True,
             observacion_discrepancia=observacion,
+            estado_discrepancia="PENDIENTE",
         )
         registrar_bitacora_inmutable(
             usuario=usuario,
@@ -134,7 +135,13 @@ def _aplicar_consumo(
     )
 
     articulo.stock_fisico = nuevo_stock
-    articulo.save(update_fields=["stock_fisico"])
+    articulo.stock_comprometido = max(
+        Decimal("0.00"),
+        (articulo.stock_comprometido - cantidad).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        ),
+    )
+    articulo.save(update_fields=["stock_fisico", "stock_comprometido"])
 
     obra.costo_acumulado_real = (obra.costo_acumulado_real + costo_pmp).quantize(
         Decimal("0.01"), rounding=ROUND_HALF_UP

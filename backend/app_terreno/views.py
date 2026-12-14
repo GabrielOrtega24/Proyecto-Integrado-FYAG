@@ -56,7 +56,11 @@ class MisObrasTecnicoView(generics.ListAPIView):
     pagination_class = None
 
     def get_queryset(self):
-        qs = Obra.objects.select_related("cliente").filter(estado_actual="EN_PROCESO").order_by("codigo_obra")
+        qs = (
+            Obra.objects.select_related("cliente", "tecnico_responsable")
+            .filter(estado_actual="EN_PROCESO")
+            .order_by("codigo_obra")
+        )
         if self.request.user.rol.nombre_rol == ROL_TECNICO:
             qs = qs.filter(tecnico_responsable=self.request.user)
         return qs

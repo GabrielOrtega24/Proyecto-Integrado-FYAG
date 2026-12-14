@@ -71,7 +71,7 @@ class ConsumoMaterial(models.Model):
     # RN-19: la discrepancia no se cierra sola; Bodega decide si el consumo
     # existió (y se registra) o si el reporte era incorrecto (se rechaza).
     estado_discrepancia = models.CharField(
-        max_length=20, choices=ESTADOS_DISCREPANCIA, default="PENDIENTE"
+        max_length=20, choices=ESTADOS_DISCREPANCIA, null=True, blank=True, default=None
     )
     movimiento_resolucion = models.OneToOneField(
         "app_cardex.MovimientoCardex",

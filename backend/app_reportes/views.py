@@ -60,10 +60,10 @@ class ResumenOperacionalView(APIView):
                 for articulo in Articulo.objects.filter(activo=True).only(
                     "stock_fisico", "stock_comprometido", "stock_minimo_critico"
                 )
-                # Misma regla que el semáforo de alertas: crítico + bajo, sobre el
-                # disponible. `stock_fisico__lte=F(...)` reportaba como sano un
-                # artículo con todo el stock comprometido.
-                if articulo.estado_stock != "OK"
+                # KPI "Stock crítico": solo CRITICAL, igual que `criticalItems`
+                # del dashboard y el filtro `inventario/critico`. El estado LOW
+                # lo reporta aparte `stockTrafficLight.low` en /dashboard/alerts/.
+                if articulo.estado_stock == "CRITICAL"
             ),
             "recentMovements": MovimientoInventarioSerializer(movimientos, many=True).data,
             "workProgress": [

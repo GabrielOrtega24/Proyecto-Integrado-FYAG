@@ -133,6 +133,16 @@ class OperacionTerrenoPWATests(TestCase):
         self.assertNotIn("budget", obras[0])
         self.assertNotIn("actualCost", obras[0])
 
+    def test_rn15_mis_obras_expone_el_tecnico_responsable(self):
+        """La PWA muestra "Responsable"; RN-15 oculta costos, no el nombre del técnico."""
+        tec_client = self._cliente(self.tecnico)
+
+        obras = tec_client.get(reverse("terreno-mis-obras")).json()
+
+        self.assertEqual(obras[0]["assignedTo"], self.tecnico.nombre_completo)
+        self.assertNotIn("budget", obras[0])
+        self.assertNotIn("actualCost", obras[0])
+
         resp_cat = tec_client.get(reverse("terreno-catalogo"), {"code": "7801234500319"})
         self.assertEqual(resp_cat.status_code, 200)
         articulos = resp_cat.json()
@@ -192,6 +202,38 @@ class OperacionTerrenoPWATests(TestCase):
         resp_disc = bodega_client.get(reverse("terreno-discrepancias"))
         self.assertEqual(resp_disc.status_code, 200)
         self.assertEqual(len(resp_disc.json()), 1)
+
+    def test_consumo_en_terreno_libera_stock_comprometido(self):
+        """Consumir en obra libera la reserva que cubría esas unidades."""
+        self.articulo.stock_comprometido = Decimal("1.00")
+        self.articulo.save(update_fields=["stock_comprometido"])
+        tec_client = self._cliente(self.tecnico)
+
+        resp = tec_client.post(
+            reverse("terreno-sync-offline"),
+            {
+                "id_obra": self.obra.pk,
+                "uuid_offline_pwa": str(uuid.uuid4()),
+                "horas_hombre_registradas": "1.00",
+                "gps_latitud": "-36.606600",
+                "gps_longitud": "-72.103400",
+                "checklists": [
+                    {
+                        "tipo_equipo_frigorifico": "COMPRESOR_NH3",
+                        "respuestas_botones_json": {"equipo_limpio": "SI"},
+                    }
+                ],
+                "consumos": [
+                    {"id_articulo": self.articulo.pk, "cantidad_utilizada": "1.00"}
+                ],
+            },
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.stock_fisico, Decimal("1.00"))
+        self.assertEqual(self.articulo.stock_comprometido, Decimal("0.00"))
 
     def _sincronizar_discrepancia(self, cantidad="5.00"):
         """Deja una discrepancia RN-19 real, creada por el flujo offline del técnico."""
@@ -322,6 +364,24 @@ class OperacionTerrenoPWATests(TestCase):
         consumo.refresh_from_db()
         self.assertEqual(consumo.estado_discrepancia, "PENDIENTE")
 
+
+    def test_consumo_normal_no_lleva_estado_de_discrepancia(self):
+        """Solo una discrepancia RN-19 tiene estado; el consumo con stock queda en NULL."""
+        tec_client = self._cliente(self.tecnico)
+        resp = tec_client.post(
+            reverse("terreno-hojas"),
+            {
+                "id_obra": self.obra.pk,
+                "horas_hombre_registradas": "1.00",
+                "consumos": [{"id_articulo": self.articulo.pk, "cantidad_utilizada": "1.00"}],
+            },
+            format="json",
+        )
+
+        self.assertEqual(resp.status_code, 201, resp.content)
+        consumo = ConsumoMaterial.objects.get()
+        self.assertFalse(consumo.alerta_discrepancia_stock)
+        self.assertIsNone(consumo.estado_discrepancia)
 
     def test_hoja_online_descuenta_stock_y_evidencia_firma_habilita_cierre_obra(self):
         tec_client = self._cliente(self.tecnico)
