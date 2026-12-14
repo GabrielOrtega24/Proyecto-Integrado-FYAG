@@ -1,0 +1,124 @@
+/* FYAG · Valores de interfaz por función. Las superficies claras conservan un matiz frío. */
+:root {
+ color-scheme:light;
+ --font:"Inter FYAG","Segoe UI",system-ui,sans-serif;
+ --title:clamp(24px,2.2vw,30px);
+ --body:14px;--caption:12px;
+ --u:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:24px;
+ --control:9px;--card:15px;
+ --canvas:#eaf0f6;--surface:#f8fafc;--field:#f9fbfd;--hover:#ecf3fa;
+ --soft:#eef3f8;--ink:#112842;--secondary:#28435e;--muted:#495f76;
+ --line:#d2deea;--outline:#72859b;--blue:#164ab0;--focus:#0065b3;
+ --info:#174e9f;--info-bg:#e0edff;--warning:#764100;--warning-bg:#ffeed2;
+ --ok:#065a46;--ok-bg:#d9f3eb;--error:#99261f;--error-bg:#ffe9e6;
+ --purple:#543699;--purple-bg:#ece7ff;--series:#11847c;
+ --shadow:0 1px 2px #1b39520a,0 3px 12px #1b395205;
+ --elevation:0 10px 36px #10294626;
+ --on-primary:white;--primary:var(--blue);--pale:var(--info-bg);
+ font-family:var(--font);background:var(--canvas);color:var(--ink);
+}
+:root[data-theme=dark]{
+ color-scheme:dark;
+ --canvas:#101923;--surface:#192635;--field:#142130;--hover:#22374c;--soft:#202f40;
+ --ink:#e7eef6;--secondary:#d2deed;--muted:#aec0d2;
+ --line:#32465b;--outline:#738ca5;--blue:#95c4ff;--focus:#69d8ff;
+ --info:#a3ccff;--info-bg:#213d5e;--warning:#ffd28b;--warning-bg:#49371f;
+ --ok:#74e1c2;--ok-bg:#123f3a;--error:#ffaca8;--error-bg:#502a31;
+ --purple:#cbb9ff;--purple-bg:#3b3159;--series:#52cfbb;
+ --shadow:0 2px 6px #02091324;--elevation:0 12px 36px #02071266;
+ --on-primary:#0c1c2c;
+}
+:root .rolebase,:root .roles button,:root .rolemark{
+ --primary:var(--blue);--pale:color-mix(in srgb,var(--blue) 10%,var(--surface))
+}
+:root[data-theme=dark] :is(.rolebase,.roles button){
+ --blue:color-mix(in srgb,var(--role-color,#164ab0) 38%,#d6f3ff)!important;
+ --pale:color-mix(in srgb,var(--blue) 15%,var(--surface))
+}
+:root[data-theme=dark] .contrast{--muted:#ecf5ff;--line:#718da5;--outline:#dfecfa}
+:root[data-theme=dark] .contrast :is(input,select,textarea){border-color:var(--ink)}
+body{font-size:var(--body)}
+h1{font-size:var(--title)}
+button,input,textarea,select{border-radius:var(--control)}
+:is(.panel,.rounded-panel,.metric){border-radius:var(--card);box-shadow:var(--shadow)}
+.panel,.bg-white,dialog,.flyout{background:var(--surface)}
+dialog,.flyout{box-shadow:var(--elevation)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible,[tabindex="0"]:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+:root .data th button:focus-visible{outline-offset:0}
+:is(button,input,select,textarea,summary){scroll-margin-block:90px}
+:root .find input {background:transparent;color:var(--ink)}
+:root :is(.field input,.field textarea,.field select,.act-field input,.act-field textarea,.act-field select,.cmdinput,.find,.railfilter input){background-color:var(--field);color:var(--ink)}
+:root .rolebase :is(input,textarea)::placeholder,dialog input::placeholder{color:var(--muted);opacity:1}
+:root .btn.primary,.ft .ft-card .btn.primary,.ft-steps button[aria-current=step]{
+ background:var(--blue);color:var(--on-primary);border-color:var(--blue)
+}
+:root .btn.primary:hover:not(:disabled){background:color-mix(in srgb,var(--blue) 85%,var(--ink));color:var(--on-primary)}
+:root .fieldapp{color:var(--ink);--muted:var(--secondary)}
+:root .green{color:var(--ok);background-color:var(--ok-bg)}
+:root .red{color:var(--error);background-color:var(--error-bg)}
+:root .amber{color:var(--warning);background-color:var(--warning-bg)}
+:root .blue{color:var(--info);background-color:var(--info-bg)}
+:root .neutral{color:var(--secondary);background-color:var(--soft)}
+:root .violet{color:var(--purple);background-color:var(--purple-bg)}
+:root .notice :is(p,small,b,strong){color:inherit}
+:root[data-theme=dark] .toast{background:#dcecff;color:#10263d}
+:root .theme-toggle{display:inline-grid;place-items:center;flex:0 0 38px;width:38px;height:38px;background:var(--soft);color:var(--ink);border:1px solid var(--line);border-radius:11px}
+:root .theme-toggle:hover{color:var(--blue);background:var(--pale);border-color:var(--blue)}
+.theme-pick h3{margin-bottom:var(--sp-3)}
+.theme-pick [role=group]{display:flex;gap:var(--u);padding:var(--u);border:1px solid var(--line);background:var(--soft);border-radius:12px;max-width:450px}
+.theme-pick [role=group] button{flex:1;display:flex;align-items:center;justify-content:center;gap:var(--sp-2);padding:10px 5px;font-size:13px;font-weight:590;color:var(--secondary);min-width:0;border:1px solid transparent}
+.theme-pick [role=group] button[aria-pressed=true]{background:var(--surface);color:var(--blue);border-color:var(--blue);font-weight:690;box-shadow:var(--shadow)}
+.theme-pick small{margin:var(--sp-2) 0;font-size:var(--caption)}
+.theme-pick.compact-pick h3{font-size:13px;margin-bottom:8px}
+.theme-pick.compact-pick [role=group] button{font-size:11.5px;flex-direction:column;gap:5px}
+.theme-pick.compact-pick small{font-size:11.5px}
+.settings-section{margin-top:var(--sp-6);border-top:1px solid var(--line);padding-top:var(--sp-5)}
+.profile-title{display:flex;align-items:center;gap:var(--sp-4);border-bottom:1px solid var(--line);padding-bottom:var(--sp-5);margin-bottom:var(--sp-5)}
+.profile-title .avatar{height:52px;width:52px;font-size:18px}
+.profile-access{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:var(--sp-2);padding:12px 0 20px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.profile-access .btn{justify-content:flex-start;text-align:left}
+.profile-access svg{color:var(--blue)}
+@media(max-width:500px){
+ .theme-pick [role=group] button{flex-direction:column;font-size:12px;gap:6px}
+ .accountcard{padding:16px}
+ .fieldapp .roleflag{display:none}
+ .fieldapp .theme-toggle{margin-left:6px}
+ .mobilehead .brand{min-width:0}
+}
+@media(max-width:380px){.mobileflag,.deskhead .compactlogo{display:none}.deskhead .finder{margin-right:auto}}
+@media print{html[data-theme] body,html[data-theme] .act-preview,html[data-theme] .act-preview *{color:#111!important;background:#fff!important;box-shadow:none!important;border-color:#aaa!important}}
+
+@media(max-width:850px){
+ .data thead:focus-within{position:static;clip-path:none;width:auto;height:auto;display:block}
+ .data thead:focus-within tr{display:flex;flex-wrap:wrap;gap:4px;padding:12px}
+ .data thead:focus-within th{padding:4px;border:0}
+}
+:root .data :is(td,th) :focus-visible{outline-offset:0}
+:root .btn:focus-visible{outline-offset:2px}
+:root .profilebox .theme-pick button:hover{border-color:var(--blue)}
+:root .theme-pick [aria-pressed=true]{box-shadow:0 1px 3px #12283c14}
+:root .ft canvas{color-scheme:light}
+@media(max-width:520px){.theme-pick h3{font-size:15px}.profile-title .avatar{flex-shrink:0}}
+
+:root .ft :is(button,input,textarea,select,summary):focus-visible {outline-color:var(--focus)}
+:root .profilebox .theme-pick.compact-pick [role=group] button{font-size:12px}
+:root .ft .field [aria-invalid=true],:root .po-form .field [aria-invalid=true]{background:var(--error-bg);border-color:var(--error)}
+:root .act-field input:disabled{background:var(--soft);color:var(--muted)}
+:root .railnav button:focus-visible{outline-offset:0}
+:root[data-theme=dark] .roles button:hover{background:var(--pale);color:var(--ink)}
+:root[data-theme=dark] .fieldapp .contrast .ft{--ft-dim:var(--ink)}
+:root[data-theme=dark] .ft .ft-toggles button[aria-pressed=true]{background:var(--blue);color:var(--on-primary)}
+:root[data-theme=dark] .btn.danger:focus-visible{outline:3px solid var(--error)}
+.railfilter:focus-within,.find:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+.railfilter input:focus-visible,.find input:focus-visible{outline:none}
+:root .railfilter input{background:transparent}
+
+/* Divisores de metadatos y cabecera simplificada. */
+.meta-separator{opacity:.4;font-weight:400;margin-inline:.16em;white-space:pre}
+:root .settings-section{margin-top:0;border-top:0;padding-top:0}
+@media(max-width:720px){
+ .deskhead .who,.mobilehead .who{display:block;max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+ .deskhead .who small,.mobilehead .who small{font-size:10px}
+ .deskhead .person,.mobilehead .person{gap:7px}
+ .deskhead .person .avatar,.mobilehead .person .avatar{width:32px;height:32px;flex-shrink:0}
+}
