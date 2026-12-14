@@ -11,6 +11,7 @@ import WorkDetail from "./components/WorkDetail";
 import { api, isDemoMode } from "./services/api";
 import { money, moneyOrDash } from "./utils/format";
 import { workStatusClass as statusClass } from "./utils/work";
+import { isStockAlert } from "./utils/inventory";
 import { normalizeAuthUser } from "./services/auth";
 import { clearTokens, closeSession, getAccessToken } from "./services/authSession";
 import { fieldOwner, readFieldCache, readFieldProfile, saveFieldCache, saveFieldProfile } from "./services/offlineReports";
@@ -325,7 +326,7 @@ function App() {
       setItems(nextItems);
       setSummary((currentSummary) => currentSummary ? {
         ...currentSummary,
-        lowStockCount: nextItems.filter((item) => item.stock <= item.minimumStock).length
+        lowStockCount: nextItems.filter(isStockAlert).length
       } : currentSummary);
       setError("");
       setShowNewItem(false);
@@ -420,14 +421,14 @@ function SearchBox({ value, onChange, placeholder }: { value: string; onChange: 
 function Inventory({ items, query, onQuery, onAdd }: { items: InventoryItem[]; query: string; onQuery: (value: string) => void; onAdd?: () => void }) {
   const term = query.trim().toLocaleLowerCase("es");
   const filtered = items.filter((item) => `${item.sku} ${item.name} ${item.category} ${item.location}`.toLocaleLowerCase("es").includes(term));
-  const lowStock = items.filter((item) => item.stock <= item.minimumStock).length;
+  const lowStock = items.filter(isStockAlert).length;
   const locationCount = new Set(items.map((item) => item.location.split(" · ")[0])).size;
   return <>
     <PageHeading eyebrow="BODEGA Y EXISTENCIAS" title="Inventario" description="Controla tus materiales, niveles de stock y ubicaciones." action={onAdd ? <button className="button button-primary" onClick={onAdd}><Icon name="plus" size={18} /> Nuevo artículo</button> : undefined} />
     <div className="inventory-summary"><div><span className="summary-icon"><Icon name="box" /></span><span><strong>{items.length}</strong><small>Artículos en catálogo</small></span></div><div><span className="summary-icon warning-icon"><Icon name="warning" /></span><span><strong>{lowStock}</strong><small>Requieren reposición</small></span></div><div><span className="summary-icon"><Icon name="briefcase" /></span><span><strong>{locationCount}</strong><small>Ubicaciones de bodega</small></span></div></div>
     <section className="panel table-panel"><div className="table-toolbar"><div><h2>Catálogo de artículos</h2><p>Stock actualizado en tiempo real</p></div><SearchBox value={query} onChange={onQuery} placeholder="Buscar artículo o código..." /></div>
       <div className="table-scroll"><table><thead><tr><th>ARTÍCULO</th><th>CATEGORÍA</th><th>STOCK ACTUAL</th><th>STOCK MÍNIMO</th><th>UBICACIÓN</th><th>ESTADO</th></tr></thead><tbody>
-        {filtered.map((item) => { const isLow = item.stock <= item.minimumStock; return <tr key={item.id}><td><div className="table-item"><div className="table-item-icon">{item.imageUrl ? <img className="inventory-item-image" src={item.imageUrl} alt="" loading="lazy" /> : <Icon name="box" size={17} />}</div><div><strong>{item.name}</strong><span>{item.sku}</span></div></div></td><td>{item.category}</td><td><strong className={isLow ? "text-red" : ""}>{item.stock} {item.unit}</strong></td><td>{item.minimumStock} {item.unit}</td><td>{item.location}</td><td><span className={`status-pill ${isLow ? "status-low" : "status-ok"}`}><i />{isLow ? "Stock bajo" : "Disponible"}</span></td></tr>; })}
+        {filtered.map((item) => { const isLow = isStockAlert(item); return <tr key={item.id}><td><div className="table-item"><div className="table-item-icon">{item.imageUrl ? <img className="inventory-item-image" src={item.imageUrl} alt="" loading="lazy" /> : <Icon name="box" size={17} />}</div><div><strong>{item.name}</strong><span>{item.sku}</span></div></div></td><td>{item.category}</td><td><strong className={isLow ? "text-red" : ""}>{item.stock} {item.unit}</strong></td><td>{item.minimumStock} {item.unit}</td><td>{item.location}</td><td><span className={`status-pill ${isLow ? "status-low" : "status-ok"}`}><i />{isLow ? "Stock bajo" : "Disponible"}</span></td></tr>; })}
       </tbody></table>{filtered.length === 0 && <div className="empty-table">No encontramos artículos para esa búsqueda.</div>}</div>
       <div className="table-foot"><span>Mostrando {filtered.length} de {items.length} artículos</span><div className="pagination"><button disabled aria-label="Página anterior">‹</button><button className="current-page">1</button><button disabled aria-label="Página siguiente">›</button></div></div>
     </section>

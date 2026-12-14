@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { DashboardSummary, InventoryItem, Work } from "../types";
 import { money, moneyOrDash } from "../utils/format";
+import { isStockAlert } from "../utils/inventory";
 import { isDemoMode } from "../services/apiConfig";
 import { PublicIcon } from "./public/PublicControls";
 
@@ -30,7 +31,7 @@ export default function OperationalSummary({ summary, items, works, onWorks, onS
   const top = ongoing.filter((work) => work.budget != null && costFor(work) != null)
     .sort((a, b) => (costFor(b) ?? 0) - (costFor(a) ?? 0)).slice(0, 5);
   const selected = top.find((work) => work.id === selection) ?? top[0];
-  const alerts = items.filter((item) => item.stock <= item.minimumStock).slice(0, 3);
+  const alerts = items.filter(isStockAlert).slice(0, 3);
   const max = Math.max(1, ...top.flatMap((work) => [work.budget ?? 0, costFor(work) ?? 0]));
   const base = 10 ** Math.floor(Math.log10(max / 5));
   const step = base * ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((value) => value * base * 5 >= max) ?? 10);

@@ -153,6 +153,11 @@ function normalizeInventoryItem(item: InventoryItemResponse): InventoryItem {
     ...fields,
     id: toText(fields.id),
     stock: toNumber(fields.stock),
+    stockDisponible: fields.stockDisponible == null ? undefined : toNumber(fields.stockDisponible),
+    stockStatus:
+      fields.stockStatus === "CRITICAL" || fields.stockStatus === "LOW" || fields.stockStatus === "OK"
+        ? fields.stockStatus
+        : undefined,
     minimumStock: toNumber(fields.minimumStock),
     imageUrl: imageUrl ?? image_url ?? image ?? undefined
   };

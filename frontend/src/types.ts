@@ -14,6 +14,10 @@ export interface InventoryItem {
   name: string;
   category: string;
   stock: number;
+  /** Disponible = físico - comprometido. Lo calcula el backend (`stock_disponible`). */
+  stockDisponible?: number;
+  /** Clasificación del backend sobre el disponible: CRITICAL, LOW u OK. */
+  stockStatus?: "CRITICAL" | "LOW" | "OK";
   minimumStock: number;
   unit: string;
   location: string;
