@@ -136,7 +136,7 @@ function Account({ctx}){
        <ThemePicker compact/>
        <B i="user-round" onClick={act(()=>go('perfil'))}>Mi perfil</B>
        <B i="settings" onClick={act(()=>go('config'))}>Configuración</B>
-       {!user&&<B i="layers" onClick={act(selectRoles)}>Cambiar perfil</B>}
+       {selectRoles&&<B i="layers" onClick={act(selectRoles)}>Cambiar perfil</B>}
        {!user&&r==='T'&&<B i="wifi" onClick={act(()=>setOffline(!offline))}>Simular {offline?'conexión':'desconexión'}</B>}
        <B i="log-out" onClick={act(signOut||(()=>go('login')))}>Cerrar sesión</B>
      </section>}

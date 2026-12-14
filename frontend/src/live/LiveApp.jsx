@@ -7,8 +7,9 @@ import { Masters } from "../features/maestros/Masters";
 import { Dashboard } from "../features/Works";
 import { sections, money } from "../domain/model.mjs";
 import { api, request } from "./services/api";
+import { apiBaseUrl } from "./services/apiConfig";
 import { loginWithRut, normalizeAuthUser } from "./services/auth";
-import { clearTokens, closeSession, getAccessToken } from "./services/authSession";
+import { clearTokens, closeSession, getAccessToken, getPrimaryAccessToken, setPresentationAccess } from "./services/authSession";
 import { fieldOwner, readFieldCache, readFieldProfile, saveFieldCache, saveFieldProfile } from "./services/offlineReports";
 import { validRut } from "../domain/rut.mjs";
 import { normalizeRut } from './utils/rut';
@@ -51,6 +52,9 @@ export default function LiveApp() {
  const [failed,setFailed] = useState([]);
  const [loading,setLoading] = useState(false);
  const [dialog,show] = useState("");
+ const [presentation,setPresentation] = useState(null);
+ const [profileBusy,setProfileBusy] = useState(false);
+ const [profileError,setProfileError] = useState("");
  const [reserveItem,setReserveItem] = useState(null);
  const [query,setQuery] = useState("");
  const [read,setRead] = useState([]);
@@ -67,6 +71,46 @@ export default function LiveApp() {
   if (role==="T") saveFieldProfile(account);
   setUser(account);setPath(start[role]);
  }
+ useEffect(()=>{
+  if (roleOf(user)!=="A") return;
+  let active=true;
+  void request("/auth/presentacion/").then(({roles})=>{
+   if (active) setPresentation({admin:user,roles});
+  }).catch(()=>{if(active)setPresentation(null);});
+  return ()=>{active=false;};
+ },[user]);
+
+ function openProfiles(){
+  if(dirty&&!window.confirm("Hay cambios sin guardar. ¿Quieres cambiar de perfil?"))return;
+  setProfileError("");show("profiles");
+ }
+
+ async function switchProfile(role){
+  setProfileBusy(true);setProfileError("");
+  try {
+   let account=presentation.admin;
+   let access=null;
+   if (role) {
+    const response=await fetch(apiBaseUrl+"/auth/presentacion/",{
+     method:"POST",
+     headers:{"Content-Type":"application/json",Authorization:"Bearer "+getPrimaryAccessToken()},
+     body:JSON.stringify({rol:role})
+    });
+    if(!response.ok)throw new Error(response.status===401
+     ?"La sesión de Administración venció. Vuelve a tu perfil e intenta de nuevo."
+     :"No se pudo abrir el perfil seleccionado.");
+    const data=await response.json();
+    account=normalizeAuthUser(data.usuario);
+    access=data.access;
+   }
+   setPresentationAccess(access);
+   clearViews();setData(initial);setFailed([]);setRead([]);setDirty(false);
+   accept(account);
+   show("");
+  } catch(error){setProfileError(message(error));}
+  finally{setProfileBusy(false);}
+ }
+
  async function login(rut,password) {
   if (!validRut(rut)) throw new Error("Ingresa un RUT válido.");
   if (!password) throw new Error("Ingresa tu contraseña.");
@@ -124,6 +168,8 @@ export default function LiveApp() {
  }
  function exit() {
   if(dirty&&!window.confirm("Hay cambios sin guardar. ¿Quieres cerrar sesión?"))return;
+  setPresentationAccess(null);
+  setPresentation(null);
   void closeSession().catch(()=>undefined);
   clearViews();setDirty(false);setUser(null);setData(initial);setFailed([]);setRead([]);setPath("login");show("");
  }
@@ -148,7 +194,7 @@ export default function LiveApp() {
  });
  const notifications=alerts.map(([, ,title,detail,to,,id])=>({title,detail,to,id,date:"Inventario",read:read.includes(id)}));
  const admin=r==="A", confirmed=admin||r==="F", canCreateWork=admin||r==="S";
- const context={r,page,sub,list,go,user,canOpen,startPage:start[r],signOut:exit,command,offline,queue:[],documents:[],notifications,
+ const context={r,page,sub,list,go,user,canOpen,startPage:start[r],signOut:exit,selectRoles:presentation?.roles.length?openProfiles:undefined,command,offline,queue:[],documents:[],notifications,
     markRead:id=>setRead(previous=>[...new Set([...previous,id])]),alerts,summary:data.summary,canCreateWork,
     stockList:data.items.map(i=>[i.sku,i.name,i.category,i.location,i.stock,i.stockDisponible==null?null:i.stock-i.stockDisponible,i.minimumStock,i.unit]),
     movements:data.movements.map(i=>({...i,qty:i.direction==="Ingreso"?i.quantity:-i.quantity,folio:i.work??i.reference})),
@@ -195,6 +241,17 @@ export default function LiveApp() {
      {failed.length>0&&<div role="alert"><Notice tone="red">{failed.join(" | ")}</Notice><B onClick={refresh}>Reintentar</B></div>}
      {view()}
    </ViewScope></Frame>
+   {dialog==="profiles"&&<Dialog title="Cambiar perfil" close={()=>{if(!profileBusy)show("");}}>
+    <p>Selecciona el perfil que quieres mostrar durante la presentación.</p>
+    <div className="grid gap-2 mt-4">
+     {r!=="A"&&<B disabled={profileBusy} onClick={()=>void switchProfile(null)}>Volver a Administración General</B>}
+     {presentation?.roles.map(role=>
+      <B key={role} disabled={profileBusy||user.roles.includes(role)} onClick={()=>void switchProfile(role)}>{role}</B>
+     )}
+    </div>
+    {profileBusy&&<p role="status">Abriendo perfil.</p>}
+    {profileError&&<p role="alert">{profileError}</p>}
+   </Dialog>}
    {dialog==="search"&&<Dialog title="Buscar" close={()=>show("")}>
      <input className="cmdinput" type="search" autoFocus value={query} placeholder="Buscar obra o sección" onChange={event=>setQuery(event.target.value)}/>
      <div id="results">{destinations.filter(([label])=>label.toLowerCase().includes(query.toLowerCase().trim())).slice(0,25).map(([label,dest])=><button type="button" key={dest} onClick={()=>go(dest)}>{label}</button>)}</div>

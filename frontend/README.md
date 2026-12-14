@@ -66,3 +66,21 @@ El proxy utiliza http://127.0.0.1:8000 por defecto. El inicio de sesión princip
 FYAG-M05.html conserva la demostración portátil original (congelada). El build actual es npm run build y siempre monta la app conectada a Django; el modo demo que generaba la app vieja con datos inventados quedó bloqueado.
 
 El backend actual carece de una ruta para registrar y cotizar requerimientos levantados en terreno. Las compras usan las operaciones de creación y confirmación disponibles. La API de documentos de compra carece de una ruta para editar borradores existentes.
+
+## Selector para la presentación local
+
+En la base de prueba con las cuentas del seed, inicia Django con DEBUG y la
+variable FYAG_PRESENTATION_ENABLED=1. En PowerShell, define ambas variables
+antes de arrancar Django o el script de arranque local:
+
+```powershell
+$env:DEBUG='true'
+$env:FYAG_PRESENTATION_ENABLED='1'
+```
+
+En el frontend conectado, inicia sesión una vez como Administración General.
+Abre el menú de la cuenta, elige **Cambiar perfil** y selecciona una cuenta
+de prueba. Cada perfil conserva sus permisos reales. Para terminar, usa
+**Volver a Administración General** o cierra sesión. La recarga vuelve a
+la sesión principal. El selector solo se habilita en un entorno de prueba
+con la configuración anterior.

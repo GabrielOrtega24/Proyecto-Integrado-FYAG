@@ -3,12 +3,23 @@ import { apiBaseUrl } from "./apiConfig";
 const accessKey = "fyag.access";
 const refreshKey = "fyag.refresh";
 
-export function getAccessToken() {
+let presentationAccess: string | null = null;
+
+export function getPrimaryAccessToken() {
   return sessionStorage.getItem(accessKey);
 }
 
+export function setPresentationAccess(access: string | null) {
+  presentationAccess = access;
+  sessionStorage.removeItem("fyag.offline.profile");
+}
+
+export function getAccessToken() {
+  return presentationAccess ?? getPrimaryAccessToken();
+}
+
 export function getRefreshToken() {
-  return sessionStorage.getItem(refreshKey);
+  return presentationAccess ? null : sessionStorage.getItem(refreshKey);
 }
 
 export function saveTokens(access: string, refresh?: string) {
@@ -17,9 +28,9 @@ export function saveTokens(access: string, refresh?: string) {
 }
 
 export function clearTokens() {
+  setPresentationAccess(null);
   sessionStorage.removeItem(accessKey);
   sessionStorage.removeItem(refreshKey);
-  sessionStorage.removeItem("fyag.offline.profile");
 }
 
 export async function closeSession() {
