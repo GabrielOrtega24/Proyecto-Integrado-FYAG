@@ -51,6 +51,29 @@ class Articulo(models.Model):
     def stock_disponible(self) -> Decimal:
         return self.stock_fisico - self.stock_comprometido
 
+    # Una unidad de margen sobre el mínimo: `stock_fisico` apenas por encima
+    # del mínimo sigue siendo una alerta de reposición.
+    FACTOR_STOCK_BAJO = Decimal("1.5")
+
+    @property
+    def estado_stock(self) -> str:
+        """Semáforo de stock medido sobre el disponible (RN-17), no sobre el físico.
+
+        Lo comprometido ya está reservado: contarlo como disponible reporta como
+        sano un artículo que en realidad no puede despacharse.
+        """
+        minimo = (
+            self.stock_minimo_critico
+            if self.stock_minimo_critico is not None
+            else Decimal("0.00")
+        )
+        disponible = self.stock_disponible
+        if disponible <= minimo:
+            return "CRITICAL"
+        if disponible <= minimo * self.FACTOR_STOCK_BAJO:
+            return "LOW"
+        return "OK"
+
     def __str__(self) -> str:
         return f"{self.codigo_sku} - {self.nombre}"
 

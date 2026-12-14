@@ -22,6 +22,11 @@ class ArticuloInventarioSerializer(serializers.ModelSerializer):
         source="stock_fisico", max_digits=12, decimal_places=2,
         coerce_to_string=False, read_only=True,
     )
+    stockDisponible = serializers.DecimalField(
+        source="stock_disponible", max_digits=12, decimal_places=2,
+        coerce_to_string=False, read_only=True,
+    )
+    stockStatus = serializers.CharField(source="estado_stock", read_only=True)
     minimumStock = serializers.DecimalField(
         source="stock_minimo_critico", max_digits=12, decimal_places=2,
         coerce_to_string=False, min_value=Decimal("0"),
@@ -35,7 +40,8 @@ class ArticuloInventarioSerializer(serializers.ModelSerializer):
         model = Articulo
         fields = [
             "id", "sku", "name", "category", "categoryId", "stock",
-            "minimumStock", "unit", "location", "active", "image",
+            "stockDisponible", "stockStatus", "minimumStock", "unit", "location",
+            "active", "image",
         ]
 
     def update(self, instance, validated_data):
