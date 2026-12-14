@@ -35,6 +35,7 @@ export interface Work {
   assignedTo: string;
   /** `null` cuando el rol no puede ver montos (por ejemplo, Bodega). */
   budget: number | null;
+  actualCost?: number | null;
   /** % del presupuesto ya consumido; `null` sin presupuesto o sin visibilidad de costos. */
   budgetConsumedPct: number | null;
   budgetSemaphore: BudgetSemaphore | null;

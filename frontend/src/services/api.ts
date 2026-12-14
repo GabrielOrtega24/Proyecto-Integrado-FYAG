@@ -167,6 +167,7 @@ function normalizeWork(raw: RawRecord): Work {
     status: toWorkStatus(raw.status),
     assignedTo: toText(raw.assignedTo) || "Sin asignar",
     budget: raw.budget == null ? null : toNumber(raw.budget),
+    actualCost: raw.actualCost == null ? null : toNumber(raw.actualCost),
     budgetConsumedPct: raw.budgetConsumedPct == null ? null : toNumber(raw.budgetConsumedPct),
     budgetSemaphore: toBudgetSemaphore(raw.budgetSemaphore)
   };

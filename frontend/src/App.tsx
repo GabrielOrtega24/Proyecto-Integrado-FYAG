@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import FieldPage from "./components/FieldPage";
-import LoginPage from "./components/LoginPage";
+import PublicAccess from "./components/public/PublicAccess";
+import OperationalNavigation from "./components/OperationalNavigation";
+import OperationalSummary from "./components/OperationalSummary";
 import PurchasesPage from "./components/PurchasesPage";
 import CardexOperations from "./components/CardexOperations";
 import BudgetConsumption from "./components/BudgetConsumption";
@@ -21,21 +23,11 @@ const navigation: { id: Page; label: string; icon: IconName }[] = [
   { id: "dashboard", label: "Resumen", icon: "grid" },
   { id: "field", label: "Terreno", icon: "clipboard" },
   { id: "purchases", label: "Compras", icon: "money" },
-  { id: "inventory", label: "Inventario", icon: "box" },
+  { id: "inventory", label: "Bodega", icon: "box" },
   { id: "works", label: "Obras", icon: "briefcase" },
-  { id: "movements", label: "Movimientos", icon: "arrows" },
+  { id: "movements", label: "Kardex", icon: "arrows" },
   { id: "reports", label: "Reportes", icon: "chart" }
 ];
-
-const pageTitles: Record<Page, string> = {
-  dashboard: "Resumen general",
-  field: "Trabajo en terreno",
-  purchases: "Compras",
-  inventory: "Inventario",
-  works: "Obras y servicios",
-  movements: "Kardex de movimientos",
-  reports: "Reportes"
-};
 
 const iconPaths: Record<IconName, string[]> = {
   grid: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],
@@ -124,11 +116,8 @@ function defaultPageFor(user: AuthUser, mobile: boolean): Page {
   return pages.includes("dashboard") ? "dashboard" : pages[0];
 }
 
-function userInitials(name: string) {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0].toLocaleUpperCase("es")).join("");
-}
-
 function App() {
+
   const [isMobileExperience, setIsMobileExperience] = useState(() => window.matchMedia("(max-width: 600px)").matches);
   const [page, setPage] = useState<Page>("dashboard");
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
@@ -294,7 +283,7 @@ function App() {
     return <main className="auth-loading"><span className="login-spinner" /><p>Verificando tu sesión segura...</p></main>;
   }
   if (!authUser) {
-    return <LoginPage onAuthenticated={acceptAuthenticatedUser} onDemo={enterDemo} />;
+    return <PublicAccess onAuthenticated={acceptAuthenticatedUser} onDemo={enterDemo} />;
   }
 
   const allowedPages = allowedPagesFor(authUser);
@@ -317,7 +306,6 @@ function App() {
   // `/field/my-works/` solo devuelve las obras del técnico autenticado para ese rol.
   const canViewFieldActivity = hasAnyRole(authUser, ["tecnico_de_terreno", "tecnico"]);
   const visibleNavigation = navigation.filter((item) => allowedPages.includes(item.id) && (!isDemoMode || item.id !== "purchases"));
-  const visibleMobileNavigation = visibleNavigation.filter((item) => item.id !== "reports");
   const roleLabel = authUser.roles.map((role) => role.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toLocaleUpperCase("es"))).join(" · ");
 
   async function addItem(event: FormEvent<HTMLFormElement>) {
@@ -377,46 +365,20 @@ function App() {
   const openNewItem = () => setShowNewItem(true);
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <img src="/assets/frio-spa-logo.png" alt="Frío y Agroindustria SpA" />
-        </div>
-        <div className="workspace-label">GESTIÓN OPERACIONAL</div>
-        <nav className="side-nav" aria-label="Navegación principal">
-          {visibleNavigation.map((item) => (
-            <button className={`nav-link ${page === item.id ? "active" : ""}`} key={item.id} onClick={() => { setPage(item.id); setQuery(""); }}>
-              <Icon name={item.icon} /><span>{item.label}</span>
-              {item.id === "inventory" && summary && summary.lowStockCount > 0 && <span className="nav-count">{summary.lowStockCount}</span>}
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="user-card">
-            <div className="avatar">{userInitials(authUser.name)}</div>
-            <div><strong>{authUser.name}</strong><span>{roleLabel}</span></div>
-          </div>
-          <div className="sidebar-footnote">Frío y Agroindustria SpA <span>v0.1.0</span></div>
-        </div>
-      </aside>
-
-      <main className="main-area">
-        <header className="topbar">
-          <div className="breadcrumb"><span>FYAG</span><Icon name="chevron" size={15} /><strong>{pageTitles[page]}</strong></div>
-          <div className="topbar-actions">
-            <span className={`connection-status ${authUser.id === "demo" ? "demo" : ""}`}><span className="status-dot" />{authUser.id === "demo" ? "Modo demostración" : "Sesión segura"}</span>
-            <button className="profile-button" onClick={() => setShowProfile(true)} aria-label="Mi perfil">
-              <div className="topbar-user"><strong>{authUser.name}</strong><span>{roleLabel}</span></div>
-              <div className="avatar top-avatar">{userInitials(authUser.name)}</div>
-            </button>
-            <button className="logout-button" onClick={signOut} aria-label="Cerrar sesión"><Icon name="close" size={16} /><span>Salir</span></button>
-          </div>
-        </header>
-
+    <OperationalNavigation
+      current={page} user={authUser} role={roleLabel}
+      pages={visibleNavigation.map((item) => ({ ...item, glyph: <Icon name={item.icon} size={18} /> }))}
+      onNavigate={(destination) => { setPage(destination as Page); setQuery(""); }}
+      onProfile={() => setShowProfile(true)} onSignOut={signOut}
+      stockAlerts={allowedPages.includes("inventory") ? summary?.lowStockCount ?? 0 : 0}
+    >
         <div className="page-content">
           {error && <div className="error-banner" role="alert"><span>{error}</span><button onClick={() => void loadData()}>Reintentar</button></div>}
           {loading && <div className="loading-line">Cargando información...</div>}
-          {page === "dashboard" && summary && allowedPages.includes("dashboard") && <Dashboard summary={summary} items={items} onNavigate={setPage} userName={authUser.name} />}
+          {page === "dashboard" && summary && allowedPages.includes("dashboard") && <OperationalSummary summary={summary} items={items} works={works}
+            onWorks={() => setPage("works")} onStock={() => setPage("inventory")}
+            onMovements={allowedPages.includes("movements") ? () => setPage("movements") : undefined}
+            onNewWork={canCreateWork ? () => setShowNewWork(true) : undefined} />}
           {page === "field" && allowedPages.includes("field") && <FieldPage key={authUser.id} works={fieldWorks} catalog={fieldCatalog} owner={fieldOwner(authUser.id)} />}
           {page === "purchases" && allowedPages.includes("purchases") && !isDemoMode && <PurchasesPage items={items} canConfirm={canConfirmPurchase} onConfirmed={() => { void loadData(); }} />}
           {page === "inventory" && allowedPages.includes("inventory") && <Inventory items={items} query={query} onQuery={setQuery} onAdd={canCreateItem ? openNewItem : undefined} />}
@@ -430,20 +392,10 @@ function App() {
           </Movements>}
           {page === "reports" && allowedPages.includes("reports") && <Reports summary={summary} works={works} />}
         </div>
-        <footer className="mobile-footer">FYAG · Gestión operacional</footer>
-      </main>
-
       {showNewItem && <NewItemDialog onClose={() => setShowNewItem(false)} onSubmit={addItem} />}
       {showNewWork && <NewWorkDialog onClose={() => setShowNewWork(false)} onSubmit={addWork} canSetBudget={canSetWorkBudget} />}
       {showProfile && <ProfileDialog user={authUser} showActivity={canViewFieldActivity} onClose={() => setShowProfile(false)} />}
-      {visibleMobileNavigation.length > 1 && <nav className="mobile-nav" aria-label="Navegación móvil" style={{ gridTemplateColumns: `repeat(${visibleMobileNavigation.length}, minmax(0, 1fr))` }}>
-        {visibleMobileNavigation.map((item) => (
-          <button key={item.id} className={page === item.id ? "selected" : ""} onClick={() => { setPage(item.id); setQuery(""); }}>
-            <Icon name={item.icon} size={21} /><span>{item.id === "movements" ? "Kardex" : item.label}</span>
-          </button>
-        ))}
-      </nav>}
-    </div>
+    </OperationalNavigation>
   );
 }
 
@@ -453,54 +405,6 @@ function PageHeading({ eyebrow, title, description, action }: { eyebrow?: string
       <div>{eyebrow && <div className="eyebrow">{eyebrow}</div>}<h1>{title}</h1><p>{description}</p></div>
       {action && <div className="heading-action">{action}</div>}
     </div>
-  );
-}
-
-function Dashboard({ summary, items, onNavigate, userName }: { summary: DashboardSummary; items: InventoryItem[]; onNavigate: (page: Page) => void; userName: string }) {
-  const alerts = items.filter((item) => item.stock <= item.minimumStock);
-  const margin = summary.monthlyRevenue > 0 ? Math.round((summary.monthlyRevenue - summary.monthlyCosts) / summary.monthlyRevenue * 100) : 0;
-  const now = new Date();
-  const greeting = now.getHours() < 12 ? "Buenos días" : now.getHours() < 20 ? "Buenas tardes" : "Buenas noches";
-  const today = now.toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  return (
-    <>
-      <PageHeading eyebrow={today} title={`${greeting}, ${userName.split(" ")[0]}`} description="Aquí tienes el estado de las operaciones de hoy." action={<button className="button button-outline" onClick={() => onNavigate("reports")}><Icon name="download" size={17} /> Ver reportes</button>} />
-      {isDemoMode && <div className="demo-banner"><span className="demo-spark">i</span><div><strong>Estás viendo datos de demostración</strong><span>Desactiva VITE_DEMO_MODE para usar el backend.</span></div><button onClick={() => onNavigate("inventory")}>Explorar inventario <Icon name="arrow" size={15} /></button></div>}
-      <section className="stats-grid" aria-label="Indicadores principales">
-        <StatCard label="Obras activas" value={String(summary.activeWorks)} note="Obras en proceso" icon="briefcase" tone="blue" />
-        <StatCard label="Cobros del mes" value={money(summary.monthlyRevenue)} note="Cobros de clientes registrados" icon="money" tone="green" />
-        <StatCard label="Pagos del mes" value={money(summary.monthlyCosts)} note={`${margin}% margen estimado`} icon="chart" tone="purple" />
-        <StatCard label="Stock bajo" value={String(summary.lowStockCount)} note="Artículos bajo mínimo" icon="warning" tone="red" alert onClick={() => onNavigate("inventory")} />
-      </section>
-
-      <section className="dashboard-grid">
-        <div className="panel works-panel">
-          <div className="panel-heading"><div><h2>Obras recientes</h2><p>Últimas obras registradas y su estado oficial</p></div><button className="text-button" onClick={() => onNavigate("works")}>Ver todas <Icon name="arrow" size={15} /></button></div>
-          <div className="progress-list">
-            {summary.workProgress.map((work, index) => <div className="progress-row" key={`${work.name}-${index}`}>
-              <div className="progress-top"><strong>{work.name}</strong><span className={`status-pill ${statusClass(work.status)}`}>{work.status}</span></div>
-            </div>)}
-            {summary.workProgress.length === 0 && <p className="empty-note">No hay obras registradas.</p>}
-          </div>
-          <p className="empty-note">La obra no registra porcentaje de avance: el estado oficial es el único indicador operativo.</p>
-          <div className="panel-divider" />
-          <div className="financial-summary"><div className="financial-copy"><span>Margen estimado del mes</span><strong>{margin}%</strong></div><div className="financial-bar"><span style={{ width: `${Math.min(margin, 100)}%` }} /></div><div className="financial-foot"><span>Ingresos <b>{money(summary.monthlyRevenue)}</b></span><span>Costos <b>{money(summary.monthlyCosts)}</b></span></div></div>
-        </div>
-
-        <div className="panel stock-panel">
-          <div className="panel-heading"><div><h2>Alertas de inventario</h2><p>{alerts.length} artículos necesitan reposición</p></div><button className="panel-icon" onClick={() => onNavigate("inventory")} aria-label="Ir a inventario"><Icon name="arrow" size={17} /></button></div>
-          <div className="alert-list">{alerts.length === 0 ? <p className="empty-note">No hay alertas de stock.</p> : alerts.slice(0, 4).map((item) => <div className="alert-row" key={item.id}>
-            <div className="item-mark"><Icon name="box" size={17} /></div><div className="alert-item-copy"><strong>{item.name}</strong><span>{item.sku} · {item.location.split(" · ")[0]}</span></div><div className="stock-level"><strong className="text-red">{item.stock} {item.unit}</strong><span>Mín. {item.minimumStock}</span></div>
-          </div>)}</div>
-          <button className="button button-light full-button" onClick={() => onNavigate("inventory")}>Revisar inventario <Icon name="arrow" size={15} /></button>
-        </div>
-      </section>
-
-      <section className="panel movements-panel">
-        <div className="panel-heading"><div><h2>Movimientos recientes</h2><p>Últimos ingresos y egresos de bodega</p></div><button className="text-button" onClick={() => onNavigate("movements")}>Ver Kardex <Icon name="arrow" size={15} /></button></div>
-        <MovementTable movements={summary.recentMovements.slice(0, 4)} compact />
-      </section>
-    </>
   );
 }
 
