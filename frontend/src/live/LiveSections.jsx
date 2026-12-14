@@ -87,10 +87,11 @@ function Mutation({title,fields,save,close,done}){
  }
  return <Dialog title={title} close={()=>{if(!busy)close();}} drawer>
   <form className="grid gap-3" onSubmit={submit}>
-   {fields.map(([name,label,type="text",options,defaultValue=""])=><label key={name} className="field">{label}
-    {type==="select"?<select name={name} defaultValue={defaultValue} required><option value="">Selecciona</option>
+   {fields.map(([name,label,type="text",options,defaultValue="",rules={}])=><label key={name} className="field">{label}
+    {type==="select"?<select name={name} defaultValue={defaultValue} required={rules.required??true}><option value="">{rules.placeholder??"Selecciona"}</option>
       {options.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select>:
-    <input name={name} type={type} defaultValue={defaultValue} required={name!=="observaciones"&&name!=="comprobante_ref"} step={type==="number"?"0.01":undefined}/>}
+    type==="textarea"?<textarea name={name} defaultValue={defaultValue} rows={4} required {...rules}/>:
+    <input name={name} type={type} defaultValue={defaultValue} required={name!=="observaciones"&&name!=="comprobante_ref"} step={type==="number"?"0.01":undefined} {...rules}/>}
    </label>)}
    {error&&<p role="alert">{error}</p>}
    <B kind="primary" type="submit" disabled={busy}>{busy?"Guardando…":"Confirmar"}</B>
@@ -99,8 +100,8 @@ function Mutation({title,fields,save,close,done}){
 }
 
 export function LiveSections(props){
- const Component={presupuestos:Budgets,finanzas:Finance,cuadraturas:Counts,reportes:Reports,hojas:Sheets,bitacora:Audit,incidencias:Discrepancies}[props.page];
- return Component?<Component key={props.page} {...props}/>:<><Head title="Requerimientos"/><Empty title="API pendiente">Django todavía no tiene un recurso para recibir y cotizar estos requerimientos.</Empty></>;
+ const Component={presupuestos:Budgets,finanzas:Finance,cuadraturas:Counts,reportes:Reports,hojas:Sheets,bitacora:Audit,incidencias:Discrepancies,solicitudes:Requirements}[props.page];
+ return Component?<Component key={props.page} {...props}/>:<Empty title="Vista no disponible"/>;
 }
 
 function Finance({r,sub}){
@@ -207,8 +208,80 @@ function Audit(){
     <B disabled={page===1} onClick={()=>setPage(page-1)}>Anterior</B> <B disabled={!data.next} onClick={()=>setPage(page+1)}>Siguiente</B></>;
  }}</Load></>;
 }
-function Discrepancies(){
- const result=useLoad(()=>listRows("/field/discrepancies/",true),0);
- return <><Head title="Discrepancias"/><Load result={result}>{rows=><Table title="Discrepancias" rows={rows}
-   columns={[["Obra",x=>x.obra_codigo??"—"],["Artículo",x=>x.articulo_nombre??x.nombre_articulo??x.id_articulo],["Cantidad",x=>x.cantidad_utilizada],["Estado",x=>x.observacion_discrepancia??"Pendiente de validación"]]}/>}</Load></>;
+const discrepancyStates = [["PENDIENTE","Pendientes"],["REGULARIZADA","Regularizadas"],["RECHAZADA","Rechazadas"],["TODAS","Todas"]];
+const discrepancyLabels = {PENDIENTE:"Pendiente",REGULARIZADA:"Regularizada",RECHAZADA:"Rechazada"};
+const requirementStates = {PENDIENTE:"Pendiente",COTIZADO:"Cotizado",RECHAZADO:"Rechazado"};
+
+function Discrepancies({r,refresh}){
+ const base="/field/discrepancies/";
+ const [filter,setFilter]=useState("PENDIENTE"),[action,setAction]=useState(null),[rev,update]=useState(0);
+ const result=useLoad(()=>listRows(base+"?estado="+filter,true),filter+rev);
+ const canResolve=["A","B"].includes(r);
+ return <><Head title="Discrepancias de stock"/>
+  <div className="toolbar"><label className="field">Estado <select value={filter} onChange={e=>setFilter(e.target.value)}>
+   {discrepancyStates.map(([value,label])=><option key={value} value={value}>{label}</option>)}
+  </select></label></div>
+  <Load result={result}>{rows=><Table title="Discrepancias" rows={rows} columns={[
+   ["Obra","obra_codigo"],["Artículo","articulo_nombre"],["Cantidad","cantidad_utilizada"],
+   ["Estado",row=>discrepancyLabels[row.estado_discrepancia]??row.estado_discrepancia],
+   ["Detalle",row=>row.motivo_resolucion??row.observacion_discrepancia],["Movimiento","id_movimiento_resolucion"]
+  ]} action={canResolve?row=>row.estado_discrepancia==="PENDIENTE"?<B onClick={()=>setAction(row)}>Resolver</B>:"—":null}/>}</Load>
+  {action&&<Mutation title={"Resolver discrepancia de "+action.articulo_nombre}
+   fields={[["accion","Decisión","select",[["REGISTRAR_CONSUMO","Registrar consumo"],["RECHAZAR","Rechazar"]]],["motivo","Motivo","textarea",null,"",{minLength:5,maxLength:200}]]}
+   save={values=>write(base+action.id_consumo+"/resolve/",values)} close={()=>setAction(null)}
+   done={()=>{setAction(null);update(n=>n+1);refresh();}}/>}
+ </>;
+}
+
+function Requirements({r,works,go}){
+ const base="/field/requirements/";
+ const [form,setForm]=useState(null),[selected,setSelected]=useState(null),[rev,update]=useState(0);
+ const canCreate=["A","S","T"].includes(r);
+ const canQuote=["A","F"].includes(r);
+ const result=useLoad(()=>listRows(base,true),rev);
+ const clients=useLoad(()=>r==="A"?api.getWorkOptions().then(options=>options.clients):[],r);
+ const linkedWorks=works.filter(work=>work.clientId);
+ const done=()=>{setForm(null);setSelected(null);update(n=>n+1);};
+ const workOptions=linkedWorks.map(work=>["obra:"+work.id,work.code+" | "+work.name+" | "+work.client]);
+ const customerOptions=(clients.data??[]).map(client=>["cliente:"+client.id,client.name+" | Sin obra"]);
+ const origins=[...workOptions,...customerOptions];
+ return <><Head title="Requerimientos">
+   {canCreate&&<B kind="primary" i="plus" disabled={!origins.length} onClick={()=>setForm({type:"new"})}>Nuevo requerimiento</B>}
+  </Head>
+  {canCreate&&!origins.length&&!clients.pending&&<Notice>{clients.error||"Necesitas una obra disponible para levantar un requerimiento."}</Notice>}
+  <Load result={result}>{rows=><Table title="Requerimientos" rows={rows} columns={[
+   ["Requerimiento","titulo"],["Cliente","cliente_nombre"],["Obra","obra_codigo"],["Prioridad","prioridad"],
+   ["Estado",row=>requirementStates[row.estado]??row.estado],["Presupuesto","presupuesto_codigo"]
+  ]} action={row=><B kind="link" onClick={()=>setSelected(row)}>Consultar</B>}/>}</Load>
+  {selected&&!form&&<Dialog drawer title={selected.titulo} close={()=>setSelected(null)}>
+   <Detail items={[
+    ["Cliente",selected.cliente_nombre],["Obra",selected.obra_codigo],["Solicitante",selected.solicitante_nombre],
+    ["Estado",requirementStates[selected.estado]],["Descripción",selected.descripcion],["Presupuesto",selected.presupuesto_codigo],
+    ["Resolución",selected.motivo_resolucion]
+   ]}/>
+   {canQuote&&selected.estado==="PENDIENTE"&&<div className="flex gap-2">
+    <B kind="primary" onClick={()=>setForm({type:"quote",row:selected})}>Preparar cotización</B>
+    <B onClick={()=>setForm({type:"reject",row:selected})}>Rechazar</B>
+   </div>}
+   {canQuote&&selected.presupuesto_id&&<B onClick={()=>go("presupuestos")}>Ir a Presupuestos</B>}
+  </Dialog>}
+  {form?.type==="new"&&<Mutation title="Nuevo requerimiento" close={()=>setForm(null)} done={done} fields={[
+   ["origen",r==="A"?"Obra o cliente":"Obra","select",origins],
+   ["titulo","Título","text",null,"",{minLength:5,maxLength:120}],
+   ["descripcion","Descripción","textarea",null,"",{minLength:10}],
+   ["prioridad","Prioridad","select",[["BAJA","Baja"],["MEDIA","Media"],["ALTA","Alta"]],"MEDIA"]
+  ]} save={({origen,...values})=>{
+   const [kind,id]=origen.split(":");
+   const work=linkedWorks.find(entry=>entry.id===id);
+   return write(base,kind==="obra"?{...values,obra:Number(id),cliente:work.clientId}:{...values,cliente:Number(id)});
+  }}/>}
+  {form?.type==="quote"&&<Mutation title="Preparar cotización" close={()=>setForm(null)} done={done} fields={[
+   ["monto_estimado_neto","Monto neto","number",null,form.row.monto_estimado??"",{min:0}],
+   ["margen_esperado_pct","Margen esperado (%)","number",null,"0",{min:0,max:100}],
+   ["observaciones","Observaciones (opcional)","textarea",null,"",{required:false}]
+  ]} save={values=>write(base+form.row.id+"/quote/",values)}/>}
+  {form?.type==="reject"&&<Mutation title="Rechazar requerimiento" close={()=>setForm(null)} done={done}
+   fields={[["motivo","Motivo","textarea",null,"",{minLength:5,maxLength:200}]]}
+   save={values=>write(base+form.row.id+"/reject/",values)}/>}
+ </>;
 }

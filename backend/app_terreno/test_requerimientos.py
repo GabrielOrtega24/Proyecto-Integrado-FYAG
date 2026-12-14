@@ -111,6 +111,10 @@ class RequerimientosTerrenoTests(TestCase):
         self.assertEqual(cuerpo["obra_codigo"], "OB-2026-038")
         self.assertEqual(cuerpo["solicitante_nombre"], ROL_TECNICO)
         self.assertIsNone(cuerpo["presupuesto_id"])
+        self.assertNotIn("monto_estimado", cuerpo)
+        obras = self.client.get(reverse("terreno-mis-obras")).json()
+        self.assertEqual(obras[0]["clientId"], self.cliente.pk)
+        self.assertNotIn("monto_estimado", self.client.get(self.url_lista).json()[0])
         self.assertTrue(
             BitacoraAuditoria.objects.filter(
                 accion="CREAR_REQUERIMIENTO_TERRENO"

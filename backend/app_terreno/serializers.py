@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
+from app_auth.permissions import ROL_TECNICO
 from app_auth.validators import validar_rut_chileno
 from app_maestros.models import Cliente
 from app_obras.models import Obra
@@ -22,6 +23,7 @@ class ObraTecnicoSerializer(serializers.ModelSerializer):
     code = serializers.CharField(source="codigo_obra")
     name = serializers.CharField(source="nombre_proyecto")
     client = serializers.CharField(source="cliente.razon_social")
+    clientId = serializers.IntegerField(source="cliente_id", read_only=True)
     location = serializers.CharField(source="ubicacion_planta")
     serviceType = serializers.CharField(source="tipo_servicio")
     status = serializers.CharField(source="estado_actual")
@@ -29,7 +31,7 @@ class ObraTecnicoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Obra
-        fields = ["id", "code", "name", "client", "location", "serviceType", "status", "createdAt"]
+        fields = ["id", "code", "name", "client", "clientId", "location", "serviceType", "status", "createdAt"]
 
 
 class ChecklistInputSerializer(serializers.Serializer):
@@ -276,6 +278,13 @@ class RequerimientoTerrenoSerializer(serializers.ModelSerializer):
             "motivo_resolucion",
             "creado_en",
         ]
+
+    def get_fields(self):
+        fields = super().get_fields()
+        request = self.context.get("request")
+        if request and request.user.rol.nombre_rol == ROL_TECNICO:
+            fields.pop("monto_estimado")
+        return fields
 
     def get_obra_codigo(self, obj):
         return obj.obra.codigo_obra if obj.obra_id else None

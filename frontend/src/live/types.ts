@@ -35,6 +35,7 @@ export interface Work {
   code: string;
   name: string;
   client: string;
+  clientId?: number;
   status: WorkStatus;
   assignedTo: string;
   /** `null` cuando el rol no puede ver montos (por ejemplo, Bodega). */
@@ -50,6 +51,7 @@ export interface FieldWork {
   code: string;
   name: string;
   client: string;
+  clientId?: number;
   status: WorkStatus;
   assignedTo: string;
 }

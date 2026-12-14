@@ -169,6 +169,7 @@ function normalizeWork(raw: RawRecord): Work {
     code: toText(raw.code),
     name: toText(raw.name),
     client: toText(raw.client),
+    clientId: raw.clientId == null ? undefined : toNumber(raw.clientId),
     status: toWorkStatus(raw.status),
     assignedTo: toText(raw.assignedTo) || "Sin asignar",
     budget: raw.budget == null ? null : toNumber(raw.budget),
@@ -185,6 +186,7 @@ function normalizeFieldWork(raw: RawRecord, assignedTo: string): FieldWork {
     code: toText(raw.code),
     name: toText(raw.name),
     client: toText(raw.client),
+    clientId: raw.clientId == null ? undefined : toNumber(raw.clientId),
     status: toWorkStatus(raw.status),
     assignedTo: assignedTo || "Sin asignar"
   };

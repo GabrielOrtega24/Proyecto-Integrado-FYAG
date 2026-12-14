@@ -366,7 +366,7 @@ class RequerimientosTerrenoView(generics.ListCreateAPIView):
             ip_origen=request.META.get("REMOTE_ADDR"),
         )
         return Response(
-            RequerimientoTerrenoSerializer(requerimiento).data,
+            self.get_serializer(requerimiento).data,
             status=status.HTTP_201_CREATED,
         )
 

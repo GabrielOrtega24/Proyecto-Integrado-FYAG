@@ -21,11 +21,11 @@ import "./live.css";
 
 const access = {
  A: "resumen alertas obras hojas inventario cardex cuadraturas incidencias compras solicitudes presupuestos finanzas maestros reportes bitacora usuarios",
- F: "resumen alertas obras inventario compras presupuestos finanzas maestros reportes",
+ F: "resumen alertas obras inventario compras solicitudes presupuestos finanzas maestros reportes",
  B: "obras inventario cardex cuadraturas incidencias compras",
- S: "obras hojas inventario incidencias presupuestos",
+ S: "obras hojas inventario incidencias solicitudes presupuestos",
  C: "obras hojas cardex incidencias presupuestos finanzas reportes bitacora",
- T: "terreno cola"
+ T: "terreno solicitudes cola"
 };
 const roles = {
  administrador_general:"A", administrativo_y_finanzas:"F", administrador_de_bodega:"B",
@@ -34,6 +34,11 @@ const roles = {
 const start = {A:"resumen", F:"finanzas", B:"inventario", S:"obras", C:"bitacora", T:"terreno"};
 const roleOf = user => user?.roles.map(role=>roles[role.normalize("NFD").replace(/\p{Diacritic}/gu,"").toLowerCase().replace(/[ -]+/g,"_")]).find(Boolean);
 const initial = { items:[], works:[], field:[], catalog:[], movements:[], summary:null };
+const stockLevels = {
+ CRITICAL: { label: "Crítico", tone: "red", alertTone: "red" },
+ LOW: { label: "Bajo", tone: "amber", alertTone: "amber" },
+ OK: { label: "Normal", tone: "green" }
+};
 const message = error => error?.message || "No se pudo completar la operación.";
 
 export default function LiveApp() {
@@ -133,12 +138,18 @@ export default function LiveApp() {
  if(restoring)return <main><Notice>Verificando sesión.</Notice></main>;
  if(!r)return <Public page={page==="login"?"login":"home"} go={setPath} login={login} live />;
  const list=data.works.map(w=>({...w,cost:w.actualCost,tech:w.assignedTo}));
- const alerts=data.items.filter(i=>i.stock<=i.minimumStock).map(i=>["package-x","amber","Stock físico bajo el mínimo",i.sku+" | "+i.name,"inventario","Bodega"]);
- const notifications=alerts.map(([, ,title,detail,to],index)=>({title,detail,to,id:String(index),date:"Inventario",read:read.includes(String(index))}));
+ const alerts=data.items.flatMap(item=>{
+  const level=stockLevels[item.stockStatus];
+  return level?.alertTone ? [[
+   "package-x",level.alertTone,"Stock disponible "+level.label.toLowerCase(),
+   item.sku+" | "+item.name,"inventario","Bodega",item.id
+  ]] : [];
+ });
+ const notifications=alerts.map(([, ,title,detail,to,,id])=>({title,detail,to,id,date:"Inventario",read:read.includes(id)}));
  const admin=r==="A", confirmed=admin||r==="F", canCreateWork=admin||r==="S";
  const context={r,page,sub,list,go,user,canOpen,startPage:start[r],signOut:exit,command,offline,queue:[],documents:[],notifications,
     markRead:id=>setRead(previous=>[...new Set([...previous,id])]),alerts,summary:data.summary,canCreateWork,
-    stockList:data.items.map(i=>[i.sku,i.name,i.category,i.location,i.stock,null,i.minimumStock,i.unit]),
+    stockList:data.items.map(i=>[i.sku,i.name,i.category,i.location,i.stock,i.stockDisponible==null?null:i.stock-i.stockDisponible,i.minimumStock,i.unit]),
     movements:data.movements.map(i=>({...i,qty:i.direction==="Ingreso"?i.quantity:-i.quantity,folio:i.work??i.reference})),
     open:action=>{if(action==="Nueva obra"&&canCreateWork)show("new-work");},guard:setDirty,
     masterService,refreshCatalog:refresh,back:go };
@@ -147,9 +158,9 @@ export default function LiveApp() {
    if(page==="resumen")return data.summary?<Dashboard ctx={context}/>:<Empty title="Resumen sin datos disponibles"/>;
    if(page==="alertas")return <><Head title="Alertas"/><Panel>{notifications.length?notifications.map(n=><p key={n.id}><B kind="link" onClick={()=>go(n.to)}>{n.detail}</B></p>):<Empty title="Sin alertas de inventario"/>}</Panel></>;
    if(page==="maestros"||page==="usuarios"||page==="inventario"&&["catalogo","categorías"].includes(sub))return <Masters ctx={context}/>;
-   if(page==="inventario")return <><Head title="Inventario" sub="Existencias físicas informadas por Django."><B i="settings" onClick={()=>go("inventario/catalogo")}>Mantención de catálogo</B></Head>
-    <Panel><Data caption="Artículos" heads={["Artículo","Ubicación","Físico","Mínimo","Estado"]} rows={data.items.map(i=>[
-      i.sku+" | "+i.name,i.location,i.stock+" "+i.unit,i.minimumStock+" "+i.unit,<Badge>{i.stock<=i.minimumStock?"Bajo el mínimo":"Normal"}</Badge>
+   if(page==="inventario")return <><Head title="Inventario" sub="Existencias físicas y disponibles."><B i="settings" onClick={()=>go("inventario/catalogo")}>Mantención de catálogo</B></Head>
+    <Panel><Data caption="Artículos" heads={["Artículo","Ubicación","Físico","Disponible","Mínimo","Estado"]} rows={data.items.map(i=>[
+      i.sku+" | "+i.name,i.location,i.stock+" "+i.unit,i.stockDisponible==null?"—":i.stockDisponible+" "+i.unit,i.minimumStock+" "+i.unit,<Badge tone={stockLevels[i.stockStatus]?.tone}>{stockLevels[i.stockStatus]?.label??"Sin estado"}</Badge>
     ])}/></Panel></>;
    if(page==="obras"){
     const work = list.find(w=>w.id===sub);
@@ -165,7 +176,7 @@ export default function LiveApp() {
    if(page==="cardex")return <><Head title="Kardex"/><CardexOperations items={data.items} works={data.works} movements={data.movements} canWrite={admin||r==="B"} isAdmin={admin} onChanged={refresh}/>
     <Panel><Data caption="Movimientos" heads={["Fecha","Artículo","Tipo","Cantidad","Referencia","Responsable"]} rows={data.movements.map(m=>[m.date,m.item,m.type,(m.direction==="Ingreso"?"+":"−")+m.quantity,m.work??m.reference,m.user])}/></Panel></>;
    if(r==="T"&&["terreno","cola"].includes(page))return <FieldPage key={user.id} works={data.field} catalog={data.catalog} owner={fieldOwner(user.id)}/>;
-   return <LiveSections page={page} sub={sub} r={r} items={data.items} go={go}/>;
+   return <LiveSections page={page} sub={sub} r={r} items={data.items} works={r==="T"?data.field:data.works} go={go} refresh={refresh}/>;
  }
  const destinations=sections.filter(([,key])=>canOpen(key)).map(([,key,label])=>[label,key])
   .concat(canOpen("obras")?list.map(w=>[w.code+" | "+w.name,"obras/"+w.id]):[]);
