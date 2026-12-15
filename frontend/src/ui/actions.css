@@ -1,0 +1,45 @@
+.actions-page {max-width:1120px;margin:0 auto;min-width:0}
+.actions-page>.btn.link {margin:0 0 12px}
+.act-form,.act-detail {display:grid;gap:18px;min-width:0}
+.act-large .act-section,.act-large .act-confirm,.act-card {background:var(--surface);border-radius:var(--card);border:1px solid var(--line);padding:24px}
+.act-large .act-section {display:grid;grid-template-columns:minmax(150px, .45fr) minmax(0,1fr);gap:24px}
+.act-part {display:flex;align-items:start;gap:12px}
+.act-part h2 {font-size:18px;line-height:1.4}
+.act-part span {border:1px solid var(--line);flex-shrink:0;display:grid;place-items:center;color:var(--blue);border-radius:7px;background:var(--soft);font-size:12px;font-weight:700;width:30px;height:27px}
+.act-fields,.act-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.act-wide {grid-column:1/-1}
+.act-field label,.act-filters .field span {font-size:14px;font-weight:600;color:var(--ink)}
+.act-field label span {font-weight:400;color:var(--muted);font-size:12px}
+.act-form .act-field input,.act-form .act-field textarea,.act-form .act-field select,.act-filters select,.act-filters input {font-weight:400;font-size:15px;min-height:44px;border:1px solid var(--outline);background:var(--surface);border-radius:8px;color:var(--ink);min-width:0;max-width:100%;scroll-margin-block:100px}
+.act-field [aria-invalid="true"],.act-filters [aria-invalid="true"] {border-color:var(--error)!important;background:var(--error-bg)!important}
+.act-field [role="alert"],.act-card [role="alert"] {color:var(--error);font-weight:620}
+.act-actions,.act-title {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.act-title {margin:0 0 16px}
+.act-actions {border-top:1px solid var(--line);padding-top:16px}
+.act-actions .btn {min-height:44px}
+.act-large .act-actions {position:sticky;bottom:0;z-index:1;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px;box-shadow:0 -3px 20px #15355c0b}
+.act-form .act-confirm {outline:none}
+.act-confirm h3,.act-detail h3,.act-form h3 {font-size:18px;line-height:1.4}
+.act-detail h3+.detail {margin:0 0 10px}
+.act-detail>p {overflow-wrap:anywhere}
+.act-confirm .detail {font-size:14px}
+.act-case {background:var(--soft);border-radius:10px;padding:14px}
+.act-case p {font-size:13px}
+.act-filters {grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr))}
+.act-card>p {font-size:13px;margin-top:16px}
+.act-preview {margin-top:20px}
+.act-preview .act-title {padding:18px 20px;margin:0}
+.act-preview .act-title h2 {font-size:18px}
+.act-card select:disabled {cursor:not-allowed;background:var(--soft)}
+@media(max-width:1120px){
+ .act-large .act-section {grid-template-columns:minmax(0,1fr);gap:16px}
+}
+@media(max-width:650px){
+ .act-fields {grid-template-columns:minmax(0,1fr)}
+ .act-large .act-section,.act-card,.act-large .act-confirm {padding:16px}
+ .act-actions .btn {flex:1 1 auto}
+ .act-large .act-actions {padding:10px}
+ .act-form .act-field input,.act-form .act-field textarea,.act-form .act-field select,.act-filters select,.act-filters input {font-size:16px}
+ .act-small .act-actions {flex-direction:column-reverse;align-items:stretch}
+ .act-detail .detail,.act-confirm .detail {grid-template-columns:1fr}
+}

@@ -1,0 +1,145 @@
+@font-face{font-family:"Inter FYAG";src:url('./Inter.woff2') format('woff2');font-weight:100 900;font-display:swap}
+:root{--rail:232px;--pale:color-mix(in srgb,var(--blue) 8%,white)}
+.rolebase,.rolemark,.roles button{--pale:color-mix(in srgb,var(--blue) 8%,white)}
+body{letter-spacing:-.012em}
+button{transition:color .14s ease,background-color .14s ease,border-color .14s ease}
+.btn:not(.primary,.danger):not(:disabled):hover,.person:hover,.ring:hover,.railnav button:hover,.flyout button:hover,.roles button:hover,#results [aria-selected=true]{background:var(--pale);color:var(--blue)}
+.btn.primary{background:var(--blue);border-color:var(--blue)}
+.btn.primary:not(:disabled):hover{background:color-mix(in srgb,var(--blue) 82%,#102136)}
+.btn.danger{background:#aa251e;color:white;border:1px solid #94221b}
+.btn.danger:hover{background:#821c15}
+.panel{box-shadow:0 2px 6px #1a385209,0 1px 1px #1a385204}
+.rail{padding:6px 0 0}.rail .brand{padding:0 23px 4px;border-bottom:1px solid var(--line)}
+.railnav .group{padding:22px 14px 7px;font-size:11px;letter-spacing:1.4px}
+.railnav button{min-height:43px;padding-left:14px;font-size:14px;margin-block:3px}
+.railnav [aria-current],.railnav [aria-current] svg,.tabs [aria-selected=true],.fieldapp footer [aria-current]{color:var(--blue);background:var(--pale);font-weight:680}
+.tabs [aria-selected=true]{border-color:var(--blue);border-radius:6px 6px 0 0}
+.railnav [aria-current]{box-shadow:inset 3px 0 var(--blue)}
+.railfoot{margin-top:auto;padding:20px;border-top:1px solid var(--line)}
+.railfoot small{margin-top:9px;font-size:11px}
+.roleflag,.rolemark,.avatar{display:inline-flex;align-items:center;gap:7px;color:var(--blue);background:var(--pale);font-size:12px;padding:7px 10px;border-radius:7px;font-weight:680}
+.rolemark{padding:10px}.roleflag{white-space:nowrap}.avatar{justify-content:center;padding:0;border-radius:50%;font-size:14px}
+.roles button{border:1px solid var(--line);padding:10px 14px;min-height:54px;font-weight:620;text-align:left}.roles button>svg:last-child{margin-left:auto}
+.account{margin-left:auto;position:relative}
+.anchor{position:relative}.person,.ring{padding:5px;min-height:44px}.person{text-align:left;font-size:13px;font-weight:630}.who small{font-weight:600;color:var(--blue)}.ring{display:grid;place-items:center;width:44px}.ring span{position:absolute;right:1px;top:0;background:#b82a29;color:white;min-width:18px;border-radius:18px;font-size:11px;padding:1px 4px;font-weight:670}
+.flyout{z-index:12;position:absolute;right:0;top:calc(100% + 10px);background:var(--surface);box-shadow:0 12px 32px #10294624;border:1px solid var(--line);padding:16px;border-radius:15px;width:275px;max-height:75dvh;overflow:auto;animation:appear .16s ease-out}
+.notes{width:354px}.notes button:not(.btn){display:grid;width:100%;gap:5px;text-align:left;border-bottom:1px solid var(--line);padding:14px 7px}.notes button span{color:var(--blue);font-size:12px;font-weight:610}.notes .btn{margin-top:10px}
+.profilebox .btn{border:0;justify-content:flex-start;width:100%;padding:10px 5px;font-size:14px}.profilebox>small{padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.bread{margin-bottom:15px;font-size:12px;color:var(--muted)}.bread button{font-weight:550;color:var(--blue);min-height:27px}
+
+
+.mobileflag,.compactlogo{display:none}
+.accountcard{max-width:760px}.prefrow{display:flex;align-items:center;gap:12px;padding:18px 0;border-bottom:1px solid var(--line)}.prefrow input{width:20px;height:20px;accent-color:var(--blue)}
+.connection{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:650;padding:6px 10px;border-radius:8px;margin-bottom:15px;width:fit-content}.connection.amber{width:100%;padding:15px;font-size:16px}
+.fieldapp .mobilehead{padding:0 16px}.mobilehead .brand small{font-size:11px}
+.paging{justify-content:flex-end;padding:12px 16px}
+.data th button{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:620;min-height:27px;text-align:inherit}
+.data th button:hover{color:var(--blue);text-decoration:underline}
+.data th svg{opacity:.66}.data :is(th,td).numeric{text-align:right;font-variant-numeric:tabular-nums}
+.data tr:has(button.entry,button[data-row-open=true]){cursor:pointer}
+.data tr:has(button.entry,button[data-row-open=true]):hover{background:var(--pale)}
+.field.wide{grid-column:1/-1}.field :is(input,select,textarea),.find,.cmdinput{border-color:var(--outline)}
+.cmdinput{width:100%;padding:13px 15px;border:1px solid var(--outline)}
+#results{max-height:50dvh;overflow:auto;margin-top:12px}
+#results button{display:grid;text-align:left;width:100%;padding:10px 12px;grid-template-columns:95px 1fr;align-items:center;font-weight:560}
+dialog.drawer{position:fixed;right:0;left:auto;top:0;bottom:0;margin:0;height:100dvh;max-height:100dvh;max-width:100%;width:min(580px,100vw);border-radius:18px 0 0 18px;animation:slide .19s ease-out}
+dialog.drawer:has(.railnav){left:0;right:auto;width:min(320px,92vw);border-radius:0 16px 16px 0;animation:slideLeft .2s ease-out;padding:14px}
+@keyframes appear{from{opacity:0;transform:translateY(-5px)}}
+@keyframes slide{from{transform:translateX(70%)}}
+@keyframes slideLeft{from{transform:translateX(-70%)}}
+.big :is(input,button,p,td,small,select,label,th){font-size:1.05rem}
+.contrast{--muted:#213852;--line:#8499a9}.contrast :is(input,select,textarea){border-color:#172737}
+.motion *{animation:none!important;transition:none!important}
+@media(min-width:901px) and (max-width:1080px){
+ .desktop{display:grid;--rail:75px}.desktop aside.rail{display:flex}.rail .brand{padding:0;justify-content:center}.rail .brand div,.rail .group,.rail .railfoot,.rail .railnav span{display:none}
+ .rail .railnav{padding:10px}.rail .railnav button{justify-content:center;padding:0}
+}
+@media(max-width:1080px){.compactlogo{display:inline;color:var(--ink);letter-spacing:-1px;font-size:18px;font-weight:840}.mobileflag{display:inline-flex;margin-left:auto}.deskhead .account{margin-left:0}.finder span{display:none}.finder{max-width:42px}}
+@media(max-width:720px){.anchor{position:static}.flyout{max-width:calc(100vw - 26px);right:0}.deskhead{gap:6px}.who,.person>svg{display:none}.person{padding:0}.account{gap:4px}.drawer{padding:16px}.roleflag{font-size:11px;padding:6px}.data td:not(:first-child)::before{font-size:12px;flex-shrink:0}.data td{flex-wrap:wrap}.data .btn{min-height:42px}.fieldapp .brand{gap:6px}.fieldapp .roleflag{margin-left:auto;margin-right:12px}.fieldapp .account{margin:0}.fieldapp .brand small{font-size:10.5px}.fieldapp .brand strong{font-size:19px}.fieldapp .mobilehead{padding:0 12px}.finder{background:var(--surface);border:0}.deskhead .btn.menu{padding-inline:6px}}
+@media(max-width:365px){.compactlogo{font-size:15px}.deskhead{padding-inline:6px}.deskhead .roleflag{font-size:10px;padding-inline:4px}.finder{padding:6px;max-width:31px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.ring{position:relative}
+.obprefix{font-weight:inherit}
+@media(max-width:540px){.budgetPlot button span{white-space:nowrap;width:100%}.obprefix{display:none}.budgetPlot{margin-bottom:36px}.mobilehead .person{min-width:48px;min-height:48px;justify-content:center}}
+@media print{.rail,.deskhead,.bread,.actions-page>.btn,.actions-page .act-card,.actions-page button,.toast,.skip{display:none!important}.desktop{display:block}.workspace main{padding:0}.act-preview .data{overflow:visible}.act-preview table{display:table;font-size:10pt}.act-preview thead{position:static;clip-path:none;width:auto;height:auto}.act-preview tbody{display:table-row-group}.act-preview tr{display:table-row;break-inside:avoid}.act-preview td{display:table-cell;padding:7px}.act-preview td:before{display:none}}
+
+/* M04. Un acceso por destino. Los grupos son etiquetas y no requieren abrirse. */
+.railnav [role=group]{min-width:0}
+.railnav button span{overflow-wrap:anywhere}
+.railnav svg{flex:none}
+.railnav button:hover svg{color:inherit}
+.rail .group{padding:clamp(10px,1.6vh,18px) 12px 4px;font-size:10.5px}
+.rail .railnav button{min-height:clamp(34px,4.45vh,43px);margin:1px 0;padding:4px 10px;gap:10px;font-size:13.5px}
+.railfoot{padding:14px 20px}
+.railfilter{display:flex;gap:8px;align-items:center;border:1px solid var(--muted);padding:0 12px;border-radius:9px}
+.railfilter input{background:transparent;color:inherit;border:0;min-height:44px;min-width:0;width:100%}
+.railfilter input::placeholder{color:var(--muted)}
+.drawer .railnav{padding:4px;overflow:visible}
+.drawer .railnav button{min-height:45px}
+.drawer .railnav .group{padding:14px 9px 4px}
+.drawer .railnav p{margin-top:16px}
+.bread button{min-height:30px}
+.bread b{overflow-wrap:anywhere}
+#results button{min-height:46px;overflow-wrap:anywhere}
+#results button:hover{background:var(--pale)}
+#results [aria-selected=true]{box-shadow:inset 3px 0 var(--blue)}
+#results [aria-selected=true] small{color:inherit}
+.search-help{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;font-size:12px;margin-top:10px;color:var(--muted)}
+.deskhead .account,.deskhead .person{flex:none}
+.account .profilebox{width:302px}
+.account .profilebox>.btn{min-height:44px}
+.account .profilebox .compact-pick{margin-bottom:6px}
+@media(max-height:870px){
+ .rail .railnav button{min-height:clamp(32px,4.4vh,38px);font-size:13px;margin:1px 0}
+ .rail .group{padding-top:10px;padding-bottom:3px}
+ .railfoot{padding:9px 18px;display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+ .railfoot small{margin-top:2px}
+}
+@media(max-height:790px){
+ .rail .group{padding-top:7px;padding-bottom:2px}
+ .rail .railnav button{min-height:33px;margin:0}
+ .rail .brand{min-height:62px}
+ .rail .railfoot{padding:6px 20px}
+ .rail .railfoot small{display:none}
+}
+@media(min-width:901px) and (max-width:1080px){
+ .rail .railnav [role=group]+[role=group]{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+ .rail .railnav button{min-height:39px}
+}
+@media(max-width:900px){
+ .deskhead .finder,.deskhead .btn.menu{display:inline-flex;align-items:center;justify-content:center;min-width:42px;min-height:44px}
+ .deskhead .menu.btn{padding:0}
+}
+@media(max-width:720px){
+ .deskhead .account,.mobilehead .account{gap:4px}
+ .account .flyout{max-width:calc(100vw - 24px);max-height:calc(100dvh - 98px)}
+ .account .person{min-width:42px;justify-content:center}
+ .deskhead .mobileflag{margin-left:auto}
+ .deskhead .account{margin-left:0}
+ .bread button{min-height:34px}
+ #results button{grid-template-columns:80px 1fr;font-size:14px}
+ .fieldapp .mobilehead .brand small{display:none}
+ .fieldapp .mobilehead .brand{min-width:0}
+ .fieldapp .mobilehead .roleflag{margin-right:6px}
+ .fieldapp .profilebox>.btn{font-size:14px}
+ .fieldapp>footer{gap:2px;padding-inline:4px}
+ .fieldapp>footer button{min-width:0;overflow-wrap:normal;white-space:nowrap;padding-inline:0;font-size:11.5px;letter-spacing:-.15px}
+}
+@media(max-width:420px){
+ .deskhead .mobileflag{display:none}
+ .deskhead .account{margin-left:auto}
+ .deskhead .compactlogo{font-size:16px}
+ .deskhead .finder{padding:0}
+}
+@media(max-width:365px){
+ .account .flyout{max-width:calc(100vw - 24px);padding:12px;right:0}
+ .deskhead{padding-inline:10px;gap:2px}
+ .fieldapp .mobilehead{padding-inline:8px}
+ .fieldapp .mobilehead .roleflag{display:none}
+ .fieldapp .mobilehead .account{margin-left:auto}
+ .fieldapp .account .person{min-width:44px}
+ .big .deskhead .compactlogo{display:none}
+}
+@media(pointer:coarse) and (min-width:901px){.rail .railnav button{min-height:44px}}
+@media print{.deskhead,.rail,.bread,.fieldapp>footer{display:none!important}}
+@media(min-width:901px) and (max-width:1080px){.desktop .deskhead .menu.btn{display:none}.desktop .railnav button:focus-visible{outline-offset:0}}

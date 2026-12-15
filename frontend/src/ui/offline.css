@@ -1,0 +1,104 @@
+
+/* Subconjunto explícito para revisar sin descargar el compilador de Tailwind. */
+.flex {
+  display: flex;
+}
+.grid {
+  display: grid;
+}
+.flex-wrap {
+  flex-wrap: wrap;
+}
+.flex-col {
+  flex-direction: column;
+}
+.flex-1 {
+  flex: 1;
+}
+.items-center {
+  align-items: center;
+}
+.items-start {
+  align-items: flex-start;
+}
+.justify-between {
+  justify-content: space-between;
+}
+.justify-center {
+  justify-content: center;
+}
+.gap-1 {
+  gap: 4px;
+}
+.gap-2 {
+  gap: 8px;
+}
+.gap-3 {
+  gap: 12px;
+}
+.gap-4 {
+  gap: 16px;
+}
+.gap-5 {
+  gap: 20px;
+}
+.w-full {
+  width: 100%;
+}
+.min-w-0 {
+  min-width: 0;
+}
+.text-left {
+  text-align: left;
+}
+.text-right {
+  text-align: right;
+}
+.text-center {
+  text-align: center;
+}
+.relative {
+  position: relative;
+}
+.ml-auto {
+  margin-left: auto;
+}
+.mt-2 {
+  margin-top: 8px;
+}
+.mt-4 {
+  margin-top: 16px;
+}
+.mt-5 {
+  margin-top: 20px;
+}
+.mb-4 {
+  margin-bottom: 16px;
+}
+.p-4 {
+  padding: 16px;
+}
+.p-5 {
+  padding: 20px;
+}
+.p-6 {
+  padding: 24px;
+}
+.rounded-panel {
+  border-radius: 14px;
+}
+.bg-white {
+  background: white;
+}
+.text-glaciar {
+  color: #1254c3;
+}
+.font-semibold {
+  font-weight: 600;
+}
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+.shrink-0 {
+  flex-shrink: 0;
+}

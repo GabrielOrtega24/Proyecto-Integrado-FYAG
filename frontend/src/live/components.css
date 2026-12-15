@@ -1,0 +1,285 @@
+/*
+ * Estilos de los componentes de la app conectada que se portaron del prototipo
+ * (PWA de terreno, ficha de obra, trazabilidad, compras e integraciones).
+ * Usan los tokens de ui/tokens.css para funcionar en tema claro y oscuro.
+ */
+
+/* ---------- PWA de terreno ---------- */
+.fy-connected .field-page { max-width: 930px; margin: 0 auto; }
+.fy-connected .field-heading { align-items: flex-start; gap: 16px; padding: 0; margin-bottom: 0; }
+.fy-connected .field-heading .eyebrow { color: var(--muted); }
+.fy-connected .field-heading h1 { font-size: clamp(22px, 6vw, 28px); line-height: 1.15; }
+.fy-connected .field-heading p { margin-top: 6px; color: var(--muted); font-size: 13px; }
+.fy-connected .field-connect { display: inline-flex; min-height: 34px; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 20px; padding: 0 12px; color: var(--ok); background: var(--ok-bg); font-size: 12px; font-weight: 650; white-space: nowrap; }
+.fy-connected .field-connect i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.fy-connected .field-connect.offline { color: var(--warning); background: var(--warning-bg); }
+
+.fy-connected .field-work-card { margin-bottom: 0; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; background: linear-gradient(120deg, var(--surface) 0%, var(--field) 100%); }
+.fy-connected .field-work-top { display: flex; align-items: center; gap: 10px; }
+.fy-connected .field-mark { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 9px; color: var(--on-primary); background: var(--blue); font-size: 13px; font-weight: 700; }
+.fy-connected .field-work-top > div span,
+.fy-connected .field-work-top > div strong { display: block; }
+.fy-connected .field-work-top > div span { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .8px; }
+.fy-connected .field-work-top > div strong { margin-top: 3px; color: var(--ink); font-size: 13px; }
+.fy-connected .field-work-top .status-pill { margin-left: auto; }
+.fy-connected .field-work-card h2 { margin-top: 12px; color: var(--ink); font-size: 18px; font-weight: 700; }
+.fy-connected .field-work-card > p { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.fy-connected .field-work-bottom { display: flex; flex-wrap: wrap; gap: 16px 40px; margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.fy-connected .field-work-bottom div > span,
+.fy-connected .field-work-bottom div > strong { display: block; }
+.fy-connected .field-work-bottom div > span { color: var(--muted); font-size: 11px; }
+.fy-connected .field-work-bottom div > strong { margin-top: 4px; color: var(--ink); font-size: 13px; }
+.fy-connected .work-picker { display: grid; max-width: 420px; gap: 6px; margin-top: 14px; color: var(--secondary); font-size: 12px; font-weight: 600; }
+.fy-connected .work-picker select { min-height: 42px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; color: var(--ink); background: var(--field); font-size: 14px; }
+
+.fy-connected .field-stepper { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; margin: 0; padding: 0 2px; }
+.fy-connected .field-step-indicator { display: flex; min-width: 0; align-items: center; gap: 8px; color: var(--muted); }
+.fy-connected .field-step-indicator > div { min-width: 0; }
+.fy-connected .field-step-indicator > span { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: var(--secondary); background: var(--surface); font-size: 13px; font-weight: 700; }
+.fy-connected .field-step-indicator.current { color: var(--ink); }
+.fy-connected .field-step-indicator.current > span { border-color: var(--blue); color: var(--on-primary); background: var(--blue); }
+.fy-connected .field-step-indicator.done > span { border-color: var(--ok); color: var(--ok); background: var(--ok-bg); }
+.fy-connected .field-step-indicator strong,
+.fy-connected .field-step-indicator small { display: block; white-space: nowrap; }
+.fy-connected .field-step-indicator strong { font-size: 12px; font-weight: 700; }
+.fy-connected .field-step-indicator small { margin-top: 2px; color: var(--muted); font-size: 10px; }
+.fy-connected .field-step-line { height: 1px; min-width: 12px; flex: 1; background: var(--line); }
+
+.fy-connected .field-step { display: grid; gap: 14px; margin-bottom: 0; padding: 16px; }
+.fy-connected .field-step-title { align-items: center; gap: 12px; padding: 0; }
+.fy-connected .field-step-kicker { color: var(--error); font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+.fy-connected .field-step-title h2 { margin-top: 4px; color: var(--ink); font-size: 17px; font-weight: 700; }
+.fy-connected .field-step-title p { margin-top: 4px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.fy-connected .field-answer-count { display: grid; min-width: 44px; height: 36px; place-items: center; border: 1px solid var(--line); border-radius: 18px; color: var(--secondary); background: var(--field); font-size: 13px; font-weight: 700; }
+.fy-connected .field-checklist { gap: 10px; }
+
+.fy-connected .field-question { margin: 0; border-radius: 10px; padding: 12px; background: var(--field); }
+.fy-connected .field-question-title { display: flex; align-items: flex-start; gap: 10px; margin: 0; border: 0; padding: 0; color: var(--ink); font-size: 15px; font-weight: 700; line-height: 1.35; }
+.fy-connected .field-question-title > span:first-child { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; border-radius: 8px; color: var(--blue); background: var(--pale); font-size: 13px; }
+.fy-connected .field-question-title small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.4; }
+.fy-connected .field-answer-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.fy-connected .field-answer-options.two-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fy-connected .field-answer { display: flex; width: 100%; min-height: 52px; align-items: center; justify-content: center; border: 1px solid var(--outline); border-radius: 10px; padding: 6px 8px; color: var(--ink); background: var(--surface); font-size: 15px; font-weight: 700; line-height: 1.2; text-align: center; touch-action: manipulation; transition: background .12s, border-color .12s, color .12s; }
+.fy-connected .field-answer:hover { border-color: var(--blue); background: var(--hover); }
+.fy-connected .field-answer.selected.yes { border-color: var(--ok); color: var(--ok); background: var(--ok-bg); }
+.fy-connected .field-answer.selected.no { border-color: var(--error); color: var(--error); background: var(--error-bg); }
+.fy-connected .field-answer.selected.not_applicable { border-color: var(--info); color: var(--info); background: var(--info-bg); }
+
+.fy-connected .field-entry-grid,
+.fy-connected .field-customer-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fy-connected .field-input-label { display: grid; gap: 6px; min-width: 0; color: var(--secondary); font-size: 13px; font-weight: 650; }
+.fy-connected .field-input-label input:not([type="file"]),
+.fy-connected .field-input-label textarea { width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; color: var(--ink); background: var(--field); font-size: 16px; font-weight: 400; resize: vertical; }
+.fy-connected .field-input-label textarea { min-height: 72px; }
+.fy-connected .field-input-label input::placeholder,
+.fy-connected .field-input-label textarea::placeholder { color: var(--muted); opacity: .85; }
+.fy-connected .field-input-label small { color: var(--muted); font-size: 11px; font-weight: 400; }
+.fy-connected .field-input-label input[type="file"] { width: 100%; min-height: 48px; border: 1px solid var(--line); border-radius: 9px; padding: 8px; color: var(--secondary); background: var(--field); font-size: 12px; }
+
+.fy-connected .field-quick-section { display: grid; gap: 10px; }
+.fy-connected .field-quick-section h3 { margin: 0; color: var(--ink); font-size: 15px; }
+.fy-connected .field-quick-section select { width: 100%; }
+.fy-connected .field-quick-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.fy-connected .field-quick-chip { min-height: 44px; border: 1px solid var(--outline); border-radius: 22px; padding: 0 14px; color: var(--secondary); background: var(--surface); font-size: 13px; font-weight: 600; touch-action: manipulation; }
+.fy-connected .field-quick-chip.selected { border-color: var(--blue); color: var(--blue); background: var(--pale); }
+.fy-connected .field-details-label { max-width: 420px; margin-top: 3px; }
+
+.fy-connected .field-incomplete { display: grid; gap: 8px; border: 1px solid var(--warning); border-radius: 10px; padding: 14px; color: var(--warning); background: var(--warning-bg); }
+.fy-connected .field-incomplete strong { font-size: 14px; }
+.fy-connected .field-incomplete > span { font-size: 12px; line-height: 1.5; }
+.fy-connected .field-incomplete .button { min-height: 46px; justify-self: start; margin-top: 2px; font-size: 14px; }
+.fy-connected .field-incomplete .button:disabled,
+.fy-connected .field-primary-action:disabled { opacity: .6; cursor: not-allowed; }
+.fy-connected .field-primary-action { display: flex; width: 100%; min-height: 54px; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--blue); border-radius: 10px; padding: 0 16px; color: var(--on-primary); background: var(--blue); font-size: 15px; font-weight: 700; text-align: left; touch-action: manipulation; }
+.fy-connected .field-primary-action:hover:not(:disabled) { filter: brightness(.94); }
+.fy-connected .field-primary-action > span { font-size: 18px; }
+.fy-connected .field-form-hint { margin: 0; color: var(--warning); font-size: 12px; line-height: 1.5; }
+.fy-connected .field-notice { border: 1px solid var(--ok); border-radius: 10px; padding: 10px 12px; color: var(--ok); background: var(--ok-bg); font-size: 13px; line-height: 1.45; }
+.fy-connected .field-error { border: 1px solid var(--error); border-radius: 10px; padding: 10px 12px; color: var(--error); background: var(--error-bg); font-size: 13px; line-height: 1.45; }
+.fy-connected .field-demo-note { margin-top: 12px; border-radius: 8px; padding: 10px; color: var(--warning); background: var(--warning-bg); font-size: 12px; line-height: 1.5; }
+
+.fy-connected .field-handover-mark { flex: 0 0 auto; border: 1px solid var(--ok); border-radius: 20px; padding: 7px 11px; color: var(--ok); background: var(--ok-bg); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.fy-connected .field-handover-summary { display: grid; gap: 4px; border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--field); }
+.fy-connected .field-handover-summary strong { color: var(--ink); font-size: 14px; }
+.fy-connected .field-handover-summary span { color: var(--muted); font-size: 12px; }
+.fy-connected .field-signature-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fy-connected .field-signature-heading strong,
+.fy-connected .field-signature-heading span { display: block; }
+.fy-connected .field-signature-heading strong { color: var(--ink); font-size: 14px; }
+.fy-connected .field-signature-heading div > span { margin-top: 4px; color: var(--muted); font-size: 12px; }
+.fy-connected .signature-state { flex: 0 0 auto; border: 1px solid var(--warning); border-radius: 16px; padding: 6px 10px; color: var(--warning); background: var(--warning-bg); font-size: 11px; font-weight: 650; white-space: nowrap; }
+.fy-connected .signature-state.signed { border-color: var(--ok); color: var(--ok); background: var(--ok-bg); }
+.fy-connected .signature-pad { position: relative; min-height: 214px; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; color: #183253; background: repeating-linear-gradient(0deg, #fff 0, #fff 34px, #f1f5fa 35px, #fff 36px); }
+.fy-connected .signature-pad canvas { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; border: 0; border-radius: 0; background: #fff; cursor: crosshair; touch-action: none; }
+.fy-connected .signature-placeholder { position: absolute; top: 43%; right: 0; left: 0; z-index: 0; color: #a7b3c2; font-family: cursive; font-size: 26px; text-align: center; pointer-events: none; }
+.fy-connected .signature-pad.has-signature .signature-placeholder { opacity: 0; }
+.fy-connected .signature-baseline { position: absolute; right: 18px; bottom: 47px; left: 18px; height: 1px; background: #dbe4ee; pointer-events: none; }
+.fy-connected .signature-clear { position: absolute; top: 8px; right: 8px; z-index: 2; min-width: 96px; min-height: 42px; border: 1px solid #d5deea; border-radius: 8px; color: #465a77; background: rgba(255, 255, 255, .95); font-size: 12px; font-weight: 600; }
+.fy-connected .signature-clear:hover { border-color: var(--error); color: var(--error); }
+.fy-connected .field-customer-confirm { display: flex; min-height: 52px; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--secondary); background: var(--field); font-size: 13px; line-height: 1.45; cursor: pointer; }
+.fy-connected .field-customer-confirm input { width: 20px; height: 20px; min-height: 0; flex: 0 0 auto; margin: 0; padding: 0; accent-color: var(--blue); }
+.fy-connected .field-handover-actions { display: grid; grid-template-columns: minmax(150px, .75fr) minmax(0, 1.25fr); gap: 10px; }
+.fy-connected .field-back-button { min-height: 54px; font-size: 14px; }
+.fy-connected .field-handover-actions .field-primary-action { min-height: 54px; font-size: 14px; }
+.fy-connected .field-queue { margin-top: 0; padding: 16px 18px; }
+.fy-connected .field-queue-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 0; }
+.fy-connected .field-queue-heading h2 { color: var(--ink); font-size: 16px; font-weight: 700; }
+.fy-connected .field-queue-heading p { margin-top: 4px; color: var(--muted); font-size: 12px; }
+.fy-connected .field-queue-heading .button { min-height: 40px; font-size: 13px; }
+.fy-connected .field-queue-heading .button:disabled { opacity: .55; cursor: not-allowed; }
+.fy-connected .queued-report { display: flex; align-items: center; gap: 10px; margin-top: 12px; border-top: 1px solid var(--line); padding: 12px 0 0; }
+.fy-connected .queued-report > div { min-width: 0; flex: 1; }
+.fy-connected .queued-report strong,
+.fy-connected .queued-report > div > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.fy-connected .queued-report strong { color: var(--ink); font-size: 13px; font-weight: 600; }
+.fy-connected .queued-report > div > span { margin-top: 3px; color: var(--muted); font-size: 12px; }
+.fy-connected .queue-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: var(--warning); }
+.fy-connected .queue-pending { color: var(--warning); font-size: 12px; font-weight: 600; white-space: nowrap; }
+
+/* ---------- Estados, progreso y tablas ---------- */
+.fy-connected .status-pill { display: inline-flex; align-items: center; gap: 5px; border-radius: 20px; padding: 4px 10px; color: var(--secondary); background: var(--soft); font-size: 12px; font-weight: 650; white-space: nowrap; }
+.fy-connected .status-pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.fy-connected .status-active,
+.fy-connected .status-ok { color: var(--ok); background: var(--ok-bg); }
+.fy-connected .status-review { color: var(--warning); background: var(--warning-bg); }
+.fy-connected .status-planned,
+.fy-connected .status-neutral { color: var(--secondary); background: var(--soft); }
+.fy-connected .status-low { color: var(--error); background: var(--error-bg); }
+.fy-connected .progress-track { overflow: hidden; height: 6px; border-radius: 9px; background: var(--soft); }
+.fy-connected .progress-track > span { display: block; height: 100%; border-radius: inherit; background: var(--blue); }
+.fy-connected .progress-track.bar-ok > span { background: var(--ok); }
+.fy-connected .progress-track.bar-warning > span { background: var(--warning); }
+.fy-connected .progress-track.bar-danger > span { background: var(--error); }
+.fy-connected .progress-track.bar-neutral > span { background: var(--muted); }
+.fy-connected .table-progress { display: flex; align-items: center; gap: 8px; }
+.fy-connected .table-progress .progress-track { width: 66px; height: 5px; }
+.fy-connected .table-progress b { color: var(--muted); font-size: 12px; }
+.fy-connected .button-outline { border-color: var(--outline); color: var(--ink); background: var(--surface); }
+.fy-connected .button-outline:hover:not(:disabled) { border-color: var(--blue); background: var(--hover); }
+.fy-connected .empty-note { padding: 16px 0; color: var(--muted); font-size: 13px; }
+.fy-connected .empty-table { padding: 28px 12px; color: var(--muted); text-align: center; font-size: 13px; }
+.fy-connected .table-item { display: flex; align-items: center; gap: 9px; }
+.fy-connected .table-item strong,
+.fy-connected .table-item span { display: block; }
+.fy-connected .table-item strong { max-width: 240px; overflow: hidden; color: var(--ink); font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.fy-connected .table-item span { margin-top: 3px; color: var(--muted); font-size: 11px; }
+.fy-connected .muted-cell { color: var(--muted); }
+.fy-connected .table-panel { padding: 0 17px; }
+.fy-connected .table-foot { display: flex; min-height: 48px; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; }
+.fy-connected .table-foot .button { padding: 6px 12px; font-size: 12px; }
+
+/* ---------- Ficha de obra ---------- */
+.fy-connected .work-detail { margin-bottom: 16px; overflow: hidden; scroll-margin-top: 84px; }
+.fy-connected .work-detail > .table-toolbar { align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.fy-connected .work-detail-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fy-connected .work-detail-body { display: grid; gap: 18px; padding: 20px; }
+.fy-connected .work-detail-empty { display: grid; justify-items: start; gap: 10px; padding: 24px 20px; color: var(--muted); font-size: 14px; }
+.fy-connected .detail-meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.fy-connected .detail-chip { display: inline-flex; align-items: baseline; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; color: var(--secondary); background: var(--field); font-size: 12px; }
+.fy-connected .detail-chip b { color: var(--muted); font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.fy-connected .detail-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.fy-connected .detail-card { border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: var(--field); }
+.fy-connected .detail-card h3 { margin: 0 0 12px; color: var(--ink); font-size: 15px; font-weight: 700; }
+.fy-connected .detail-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.fy-connected .detail-list { display: grid; gap: 9px; margin: 0; }
+.fy-connected .detail-list > div { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.fy-connected .detail-list dt { color: var(--muted); font-size: 12px; }
+.fy-connected .detail-list dd { margin: 0; color: var(--ink); font-size: 13px; font-weight: 600; text-align: right; }
+.fy-connected .detail-note { margin-top: 12px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.fy-connected .detail-list .progress-track { width: 110px; }
+.fy-connected .closure-card.ready { border-color: var(--ok); background: var(--ok-bg); }
+.fy-connected .closure-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.fy-connected .closure-item { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: var(--secondary); background: var(--surface); font-size: 13px; }
+.fy-connected .closure-item.done { border-color: var(--ok); background: var(--ok-bg); }
+.fy-connected .closure-item.pending { border-color: var(--warning); background: var(--warning-bg); }
+.fy-connected .closure-mark { display: grid; flex: 0 0 auto; width: 22px; height: 22px; place-items: center; border-radius: 50%; color: var(--secondary); background: var(--soft); font-size: 12px; font-weight: 700; }
+.fy-connected .closure-item.done .closure-mark { color: var(--ok); background: var(--surface); }
+.fy-connected .closure-item.pending .closure-mark { color: var(--warning); background: var(--surface); }
+.fy-connected .closure-label { flex: 1; }
+.fy-connected .closure-item small { color: var(--muted); font-size: 11px; letter-spacing: .03em; text-transform: uppercase; }
+.fy-connected .detail-missing { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
+.fy-connected .detail-missing strong { color: var(--warning); font-size: 12px; letter-spacing: .03em; text-transform: uppercase; }
+.fy-connected .detail-missing ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+.fy-connected .detail-section { border-top: 1px solid var(--line); padding-top: 16px; }
+.fy-connected .detail-section-heading { margin-bottom: 12px; }
+.fy-connected .detail-section-heading h3 { margin: 0; color: var(--ink); font-size: 15px; font-weight: 700; }
+.fy-connected .detail-section-heading p { margin-top: 4px; color: var(--muted); font-size: 12px; }
+.fy-connected .status-form { padding: 0; }
+.fy-connected .edit-card { grid-column: 1 / -1; }
+.fy-connected .edit-card p { margin-top: 4px; color: var(--muted); font-size: 12px; }
+.fy-connected .edit-form { padding: 0; gap: 12px; }
+.fy-connected .edit-form .form-grid { gap: 12px; }
+.fy-connected .edit-form .integration-actions { display: flex; gap: 10px; }
+
+/* ---------- Trazabilidad de obra ---------- */
+.fy-connected .trace-error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.fy-connected .trace-error .field-error { margin: 0; }
+.fy-connected .trace-flag { display: inline-block; border-radius: 999px; padding: 3px 9px; color: var(--secondary); background: var(--soft); font-size: 11px; font-weight: 650; letter-spacing: .02em; text-transform: uppercase; }
+.fy-connected .trace-flag.ok { color: var(--ok); background: var(--ok-bg); }
+.fy-connected .trace-flag.danger { color: var(--error); background: var(--error-bg); }
+.fy-connected .trace-flag.neutral { color: var(--secondary); background: var(--soft); }
+.fy-connected .sheet-list { display: grid; gap: 10px; }
+.fy-connected .sheet-card { border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
+.fy-connected .sheet-card > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.fy-connected .sheet-card > summary::-webkit-details-marker { display: none; }
+.fy-connected .sheet-card > summary::before { content: "▸"; color: var(--muted); font-size: 12px; }
+.fy-connected .sheet-card[open] > summary::before { content: "▾"; }
+.fy-connected .sheet-title { color: var(--ink); font-size: 13px; font-weight: 700; }
+.fy-connected .sheet-meta { color: var(--muted); font-size: 12px; }
+.fy-connected .sheet-body { display: grid; gap: 10px; border-top: 1px solid var(--line); padding: 12px 14px 16px; }
+.fy-connected .sheet-body h4 { margin: 4px 0 0; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.fy-connected .checklist-list,
+.fy-connected .evidence-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.fy-connected .checklist-list > li,
+.fy-connected .evidence-list > li { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--surface); }
+.fy-connected .checklist-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fy-connected .checklist-heading strong { color: var(--ink); font-size: 13px; }
+.fy-connected .checklist-heading small { margin-left: auto; color: var(--muted); font-size: 11px; }
+.fy-connected .checklist-answers { display: grid; gap: 4px; margin: 8px 0 0; }
+.fy-connected .checklist-answers > div { display: flex; justify-content: space-between; gap: 14px; }
+.fy-connected .checklist-answers dt { color: var(--muted); font-size: 12px; }
+.fy-connected .checklist-answers dd { margin: 0; color: var(--secondary); font-size: 12px; font-weight: 600; text-align: right; }
+.fy-connected .evidence-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fy-connected .evidence-type { color: var(--ink); font-size: 12px; font-weight: 700; }
+.fy-connected .evidence-meta { color: var(--secondary); font-size: 12px; }
+.fy-connected .evidence-list small { margin-left: auto; color: var(--muted); font-size: 11px; }
+.fy-connected .evidence-hash { color: var(--muted); font-family: Consolas, "Courier New", monospace; font-size: 11px; }
+.fy-connected .audit-values > summary { color: var(--blue); cursor: pointer; font-size: 12px; }
+.fy-connected .audit-values pre { max-width: 340px; max-height: 200px; margin: 6px 0 0; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 8px; color: var(--secondary); background: var(--field); font-family: Consolas, "Courier New", monospace; font-size: 11px; line-height: 1.5; }
+
+/* ---------- Formularios de integración (compras / edición) ---------- */
+.fy-connected .integration-line { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.fy-connected .integration-line legend { padding: 0 6px; color: var(--secondary); }
+.fy-connected .integration-span { grid-column: 1 / -1; }
+.fy-connected .integration-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.fy-connected .integration-message { margin: 0; }
+.fy-connected .integration-section { margin-bottom: 16px; }
+
+@media (max-width: 600px) {
+  .fy-connected .field-heading h1 { font-size: 22px; }
+  .fy-connected .field-stepper { gap: 6px; }
+  .fy-connected .field-step-indicator { gap: 6px; }
+  .fy-connected .field-step-indicator > span { width: 28px; height: 28px; }
+  .fy-connected .field-step-indicator small { display: none; }
+  .fy-connected .field-step-indicator strong { font-size: 12px; }
+  .fy-connected .field-step-line { min-width: 6px; }
+  .fy-connected .field-step { gap: 12px; padding: 12px 10px; }
+  .fy-connected .field-question { padding: 10px 9px; }
+  .fy-connected .field-question-title { gap: 8px; font-size: 14px; }
+  .fy-connected .field-question-title small { font-size: 11px; }
+  .fy-connected .field-answer-options { gap: 6px; margin-top: 10px; }
+  .fy-connected .field-answer { min-height: 52px; padding: 4px; font-size: 14px; }
+  .fy-connected .field-entry-grid,
+  .fy-connected .field-customer-fields { grid-template-columns: 1fr; gap: 10px; }
+  .fy-connected .field-handover-actions { grid-template-columns: 1fr; }
+  .fy-connected .field-back-button { min-height: 48px; }
+  .fy-connected .field-work-card { padding: 14px 12px; }
+  .fy-connected .field-queue { padding: 13px 11px; }
+  .fy-connected .field-queue-heading { align-items: flex-start; }
+  .fy-connected .field-signature-heading { align-items: flex-start; }
+  .fy-connected .signature-pad { min-height: 205px; }
+  .fy-connected .signature-clear { min-height: 44px; }
+  .fy-connected .field-incomplete .button { width: 100%; justify-self: stretch; }
+  .fy-connected .detail-list > div { flex-direction: column; gap: 2px; }
+  .fy-connected .detail-list dd { text-align: left; }
+}
