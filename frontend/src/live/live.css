@@ -1,0 +1,19 @@
+.fy-connected .integration-form { display:grid; gap:16px; padding:18px; }
+.fy-connected :is(.form-grid,.field-checklist,.field-page) { display:grid; gap:14px; min-width:0; }
+.fy-connected .form-grid { border:0; padding:0; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); }
+.fy-connected .form-grid label { display:grid; gap:5px; }
+.fy-connected :is(.form-grid,.field-page,.integration-form) :is(input,select,textarea) { color:var(--ink); background:var(--field); border:1px solid var(--outline); padding:7px; max-width:100%; }
+.fy-connected :is(.table-toolbar,.field-heading,.modal-heading,.field-step-title,.toolbar-actions) { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px; }
+.fy-connected .table-scroll { overflow-x:auto; }
+.fy-connected .table-scroll table { width:100%; border-collapse:collapse; }
+.fy-connected .table-scroll :is(td,th) { padding:10px; text-align:left; border-bottom:1px solid var(--line); }
+.fy-connected .button { display:inline-flex; gap:7px; align-items:center; padding:9px 13px; border:1px solid var(--line); color:var(--ink); background:var(--surface); }
+.fy-connected .button-primary { background:var(--blue); color:var(--on-primary); }
+.fy-connected :is(.report-tabs,.field-stepper) { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.fy-connected .report-tabs button { border:1px solid var(--line); padding:8px 12px; }
+.fy-connected .report-tabs button.active { color:var(--blue); background:var(--pale); }
+.fy-connected .modal-backdrop { position:fixed; inset:0; z-index:20; display:grid; align-items:center; justify-items:center; padding:14px; background:#15243970; }
+.fy-connected .modal-card { width:min(880px,100%); max-height:90dvh; overflow:auto; padding:14px; border-radius:15px; background:var(--surface); }
+.fy-connected :is(.field-card,.field-work-card,.field-step,.field-question) { min-width:0; padding:14px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.fy-connected .field-page canvas { display:block; max-width:100%; border:1px solid var(--outline); background:#fff; touch-action:none; }
+.fy-connected :is(.field-error,[role=alert]) { color:var(--error); }

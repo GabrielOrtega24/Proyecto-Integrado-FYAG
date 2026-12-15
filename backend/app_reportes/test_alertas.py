@@ -163,6 +163,56 @@ class AlertasDashboardTests(TestCase):
         self.assertEqual(estados["REP-BAJO"], "LOW")
         self.assertNotIn("REP-OK", estados)
 
+    def test_semaforo_stock_clasifica_por_disponible_y_no_por_fisico(self):
+        """RN-17: el stock crítico se mide sobre el disponible.
+
+        Diez unidades físicas con siete comprometidas dejan tres disponibles:
+        el semáforo debe marcarlo crítico aunque el físico supere el mínimo.
+        """
+        categoria = Categoria.objects.create(nombre="Reservados", codigo_prefijo="RSV")
+        Articulo.objects.create(
+            categoria=categoria, codigo_sku="RSV-TOTAL", nombre="Reservado total",
+            ubicacion_bodega="A-1", stock_fisico=Decimal("10.00"),
+            stock_comprometido=Decimal("7.00"), stock_minimo_critico=Decimal("5.00"),
+        )
+        Articulo.objects.create(
+            categoria=categoria, codigo_sku="RSV-PARCIAL", nombre="Reservado parcial",
+            ubicacion_bodega="A-1", stock_fisico=Decimal("10.00"),
+            stock_comprometido=Decimal("4.00"), stock_minimo_critico=Decimal("5.00"),
+        )
+
+        semaforo = self.api.get(self.url).data["stockTrafficLight"]
+
+        estados = {item["sku"]: item["status"] for item in semaforo["items"]}
+        self.assertEqual(estados["RSV-TOTAL"], "CRITICAL")
+        self.assertEqual(estados["RSV-PARCIAL"], "LOW")
+        self.assertEqual(semaforo["critical"], 1)
+        self.assertEqual(semaforo["low"], 1)
+
+    def test_resumen_cuenta_solo_criticos_y_el_semaforo_separa_los_bajos(self):
+        """El KPI "Stock crítico" cuenta solo CRITICAL; el LOW queda en el semáforo."""
+        categoria = Categoria.objects.create(nombre="Alertas", codigo_prefijo="ALR")
+        Articulo.objects.create(
+            categoria=categoria, codigo_sku="ALR-CRIT", nombre="Crítico",
+            ubicacion_bodega="A-1", stock_fisico=Decimal("10.00"),
+            stock_comprometido=Decimal("7.00"), stock_minimo_critico=Decimal("5.00"),
+        )
+        Articulo.objects.create(
+            categoria=categoria, codigo_sku="ALR-BAJO", nombre="Bajo",
+            ubicacion_bodega="A-1", stock_fisico=Decimal("10.00"),
+            stock_comprometido=Decimal("4.00"), stock_minimo_critico=Decimal("5.00"),
+        )
+        Articulo.objects.create(
+            categoria=categoria, codigo_sku="ALR-OK", nombre="Suficiente",
+            ubicacion_bodega="A-1", stock_fisico=Decimal("100.00"),
+            stock_comprometido=Decimal("0.00"), stock_minimo_critico=Decimal("5.00"),
+        )
+
+        resumen = self.api.get("/api/v1/dashboard/summary/")
+
+        self.assertEqual(resumen.status_code, 200, resumen.data)
+        self.assertEqual(resumen.data["lowStockCount"], 1)
+
     def test_facturas_vencidas_por_vencer_y_sin_fecha(self):
         hoy = timezone.localdate()
         self._documento("F-VENCIDA", hoy - timedelta(days=3), "1000.00")

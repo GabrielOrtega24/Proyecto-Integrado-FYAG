@@ -70,7 +70,7 @@ INSERT INTO presupuestos (id_cliente, id_usuario_emisor, codigo_presupuesto, fec
 
 -- 9. OBRAS (Usando los 8 tipos de servicio y 4 estados oficiales del Anexo C)
 INSERT INTO obras (id_cliente, id_presupuesto, id_supervisor, id_tecnico_responsable, codigo_obra, nombre_proyecto, ubicacion_planta, tipo_servicio, estado_actual, presupuesto_asignado, costo_acumulado_real, horas_hombre_totales) VALUES
-(1, 1, 4, 5, 'OB-2026-038', 'Cámara Frigorífica Planta Norte',   'Camino a Pinto Km 12, Coihueco', 'PROYECTO',      'EN_PROCESO', 4500000.00, 1250000.00, 14.50),
+(1, 1, 4, 5, 'OB-2026-038', 'Cámara Frigorífica Planta Norte',   'Camino a Pinto Km 12, Coihueco', 'PROYECTO',      'EN_PROCESO', 4500000.00, 1250000.00, 16.50),
 (2, 2, 4, 5, 'OB-2026-039', 'Mantención Túnel de Prefío #2',     'Ruta N-50 Km 8, San Carlos',     'MANTENCION',    'EN_PROCESO', 2100000.00,  420000.00,  8.00),
 (1, NULL, 4, 5, 'OB-2026-032', 'Emergencia Tablero Eléctrico',   'Camino a Pinto Km 12, Coihueco', 'EMERGENCIA',    'FINALIZADA',  850000.00,  590000.00,  6.00);
 
@@ -148,8 +148,17 @@ INSERT INTO detalles_inventario (id_inventario, id_articulo, stock_sistema_esper
 (1, 3, 120.00, 122.00,  2.00, FALSE);
 
 -- 15. TERRENO PWA: HOJA DE SERVICIO OFFLINE, CONSUMO, EVIDENCIA SHA-256 Y CHECKLIST JSONB
+-- Las horas-hombre de cada obra se respaldan con estas hojas: la suma por obra
+-- debe coincidir con `obras.horas_hombre_totales` (ver verificación al final).
 INSERT INTO hojas_servicio (id_obra, id_tecnico, uuid_offline_pwa, fecha_inicio, fecha_termino, horas_hombre_registradas, gps_latitud, gps_longitud, sincronizado_offline, observaciones) VALUES
-(1, 5, 'c4f1a820-91b2-4e11-8a55-001928374655', NOW() - INTERVAL '3 hours', NOW() - INTERVAL '1 hour', 2.00, -36.606600, -72.103400, TRUE, 'Sincronizada automáticamente al salir de cámara frigorífica sin señal 4G.');
+(1, 5, 'c4f1a820-91b2-4e11-8a55-001928374655', NOW() - INTERVAL '3 hours', NOW() - INTERVAL '1 hour', 2.00, -36.606600, -72.103400, TRUE, 'Sincronizada automáticamente al salir de cámara frigorífica sin señal 4G.'),
+(1, 5, 'c4f1a820-91b2-4e11-8a55-001928374701', NOW() - INTERVAL '17 days', NOW() - INTERVAL '17 days' + INTERVAL '6 hours', 4.00, -36.606600, -72.103400, TRUE, 'Mantención preventiva de compresores y revisión de fugas.'),
+(1, 5, 'c4f1a820-91b2-4e11-8a55-001928374702', NOW() - INTERVAL '12 days', NOW() - INTERVAL '12 days' + INTERVAL '5 hours', 4.00, -36.606600, -72.103400, TRUE, 'Cambio de filtros y ajuste de presostatos.'),
+(1, 5, 'c4f1a820-91b2-4e11-8a55-001928374703', NOW() - INTERVAL '8 days',  NOW() - INTERVAL '8 days'  + INTERVAL '4 hours', 3.50, -36.606600, -72.103400, TRUE, 'Reparación de fuga en la línea de succión.'),
+(1, 5, 'c4f1a820-91b2-4e11-8a55-001928374704', NOW() - INTERVAL '5 days',  NOW() - INTERVAL '5 days'  + INTERVAL '4 hours', 3.00, -36.606600, -72.103400, TRUE, 'Prueba de estanqueidad y puesta en marcha.'),
+(2, 5, 'c4f1a820-91b2-4e11-8a55-001928374705', NOW() - INTERVAL '6 days',  NOW() - INTERVAL '6 days'  + INTERVAL '5 hours', 4.50, -36.424600, -71.935000, TRUE, 'Limpieza de evaporadores y calibración de sensores.'),
+(2, 5, 'c4f1a820-91b2-4e11-8a55-001928374706', NOW() - INTERVAL '3 days',  NOW() - INTERVAL '3 days'  + INTERVAL '4 hours', 3.50, -36.424600, -71.935000, TRUE, 'Reemplazo de válvula de expansión.'),
+(3, 5, 'c4f1a820-91b2-4e11-8a55-001928374707', NOW() - INTERVAL '30 days', NOW() - INTERVAL '30 days' + INTERVAL '6 hours', 6.00, -36.626000, -71.830000, TRUE, 'Reparación del tablero eléctrico de emergencia y prueba de protecciones.');
 
 INSERT INTO consumos_material (id_hoja_servicio, id_articulo, cantidad_utilizada, alerta_discrepancia_stock) VALUES
 (1, 2, 1.00, FALSE);
@@ -172,3 +181,15 @@ INSERT INTO checklists (id_hoja_servicio, tipo_equipo_frigorifico, respuestas_bo
         "humedad_relativa_pct": 85
     }
 }'::jsonb, FALSE);
+
+-- =============================================================================
+-- VERIFICACIÓN: las horas-hombre declaradas por obra deben salir de sus hojas.
+-- La consulta no debe devolver filas; si devuelve alguna, el seed quedó descuadrado.
+-- =============================================================================
+SELECT o.codigo_obra,
+       o.horas_hombre_totales                                   AS horas_declaradas,
+       COALESCE(SUM(h.horas_hombre_registradas), 0)             AS suma_hojas
+  FROM obras o
+  LEFT JOIN hojas_servicio h ON h.id_obra = o.id_obra
+ GROUP BY o.id_obra, o.codigo_obra, o.horas_hombre_totales
+HAVING o.horas_hombre_totales <> COALESCE(SUM(h.horas_hombre_registradas), 0);

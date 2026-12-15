@@ -1,0 +1,11 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@source "../";
+@theme {
+ --color-acero: #10263d;
+ --color-glaciar: #1254c3;
+ --color-nieve: #f4f7fb;
+ --color-borde: #dde5ee;
+ --radius-panel: 14px;
+}

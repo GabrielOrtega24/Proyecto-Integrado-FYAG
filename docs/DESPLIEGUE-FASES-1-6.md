@@ -39,14 +39,25 @@ así que `makemigrations` no genera nada para estas tablas.
 ## 2. Orden de despliegue
 
 ```bash
-# 1. Esquema (antes que cualquier código)
+# 1. Esquema y parches (antes que cualquier código)
 psql "<External Database URL de Render>" -f database/07_fechas_obra.sql
+psql "<External Database URL de Render>" -f database/08_discrepancias_rn19.sql
+psql "<External Database URL de Render>" -f database/09_requerimientos_terreno.sql
+psql "<External Database URL de Render>" -f database/10_horas_hojas.sql
 
 # 2. Código: commit + push de las fases 3-6, merge a develop
 #    Render despliega desde develop (render.yaml: branch: develop)
 
 # 3. Frontend: rebuild en Vercel
 ```
+
+### Parches 08..10 (todos idempotentes)
+
+| Script | Qué agrega | Si falta |
+| --- | --- | --- |
+| `08_discrepancias_rn19.sql` | Columnas de resolución en `consumos_material` | `/field/discrepancies/` responde 500 |
+| `09_requerimientos_terreno.sql` | Tabla `requerimientos_terreno` | `/field/requirements/` responde 500 |
+| `10_horas_hojas.sql` | Hojas que respaldan `obras.horas_hombre_totales` y sincroniza la columna | La ficha muestra horas sin hojas que las respalden |
 
 ### Por qué el SQL va primero
 

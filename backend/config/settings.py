@@ -20,6 +20,7 @@ TESTING = "test" in sys.argv or "pytest" in sys.modules
 # Seguridad base desde variables de entorno
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "clave-temporal-solo-desarrollo-fyag")
 DEBUG = os.getenv("DEBUG", "False").strip().lower() in ("true", "1", "yes")
+FYAG_PRESENTATION_ENABLED = os.getenv("FYAG_PRESENTATION_ENABLED", "").strip() == "1"
 
 _raw_hosts = os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1,.onrender.com")
 ALLOWED_HOSTS = [h.strip() for h in _raw_hosts.split(",") if h.strip()]

@@ -46,6 +46,12 @@ class HojaServicio(models.Model):
 
 
 class ConsumoMaterial(models.Model):
+    ESTADOS_DISCREPANCIA = [
+        ("PENDIENTE", "Pendiente de revisión"),
+        ("REGULARIZADA", "Consumo regularizado"),
+        ("RECHAZADA", "Discrepancia rechazada"),
+    ]
+
     id_consumo = models.AutoField(primary_key=True)
     hoja_servicio = models.ForeignKey(
         HojaServicio,
@@ -62,6 +68,29 @@ class ConsumoMaterial(models.Model):
     cantidad_utilizada = models.DecimalField(max_digits=12, decimal_places=2)
     alerta_discrepancia_stock = models.BooleanField(default=False)
     observacion_discrepancia = models.CharField(max_length=200, null=True, blank=True)
+    # RN-19: la discrepancia no se cierra sola; Bodega decide si el consumo
+    # existió (y se registra) o si el reporte era incorrecto (se rechaza).
+    estado_discrepancia = models.CharField(
+        max_length=20, choices=ESTADOS_DISCREPANCIA, null=True, blank=True, default=None
+    )
+    movimiento_resolucion = models.OneToOneField(
+        "app_cardex.MovimientoCardex",
+        on_delete=models.RESTRICT,
+        db_column="id_movimiento_resolucion",
+        null=True,
+        blank=True,
+        related_name="consumo_regularizado",
+    )
+    usuario_resolucion = models.ForeignKey(
+        "app_auth.Usuario",
+        on_delete=models.RESTRICT,
+        db_column="id_usuario_resolucion",
+        null=True,
+        blank=True,
+        related_name="discrepancias_resueltas",
+    )
+    fecha_resolucion = models.DateTimeField(null=True, blank=True)
+    motivo_resolucion = models.CharField(max_length=200, null=True, blank=True)
 
     class Meta:
         db_table = "consumos_material"
@@ -111,3 +140,79 @@ class Checklist(models.Model):
     class Meta:
         db_table = "checklists"
         managed = getattr(settings, "TESTING", False)
+
+
+class RequerimientoTerreno(models.Model):
+    """Levantamiento de una necesidad detectada en terreno (CU-11 → CU-10).
+
+    El técnico registra lo que el cliente necesita; Administración o Finanzas
+    decide si se convierte en cotización (`presupuestos`) o se rechaza con motivo.
+    """
+
+    ESTADOS = [
+        ("PENDIENTE", "Pendiente de revisión"),
+        ("COTIZADO", "Convertido en cotización"),
+        ("RECHAZADO", "Rechazado"),
+    ]
+
+    PRIORIDADES = [
+        ("BAJA", "Baja"),
+        ("MEDIA", "Media"),
+        ("ALTA", "Alta"),
+    ]
+
+    id_requerimiento = models.AutoField(primary_key=True)
+    cliente = models.ForeignKey(
+        "app_maestros.Cliente",
+        on_delete=models.RESTRICT,
+        db_column="id_cliente",
+        related_name="requerimientos_terreno",
+    )
+    obra = models.ForeignKey(
+        "app_obras.Obra",
+        on_delete=models.RESTRICT,
+        db_column="id_obra",
+        null=True,
+        blank=True,
+        related_name="requerimientos_terreno",
+    )
+    solicitante = models.ForeignKey(
+        "app_auth.Usuario",
+        on_delete=models.RESTRICT,
+        db_column="id_usuario_solicitante",
+        related_name="requerimientos_levantados",
+    )
+    titulo = models.CharField(max_length=120)
+    descripcion = models.TextField()
+    prioridad = models.CharField(max_length=10, choices=PRIORIDADES, default="MEDIA")
+    monto_estimado = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True
+    )
+    estado = models.CharField(max_length=20, choices=ESTADOS, default="PENDIENTE")
+    presupuesto = models.OneToOneField(
+        "app_presupuestos.Presupuesto",
+        on_delete=models.RESTRICT,
+        db_column="id_presupuesto",
+        null=True,
+        blank=True,
+        related_name="requerimiento_origen",
+    )
+    usuario_resolucion = models.ForeignKey(
+        "app_auth.Usuario",
+        on_delete=models.RESTRICT,
+        db_column="id_usuario_resolucion",
+        null=True,
+        blank=True,
+        related_name="requerimientos_resueltos",
+    )
+    fecha_resolucion = models.DateTimeField(null=True, blank=True)
+    motivo_resolucion = models.CharField(max_length=200, null=True, blank=True)
+    creado_en = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "requerimientos_terreno"
+        managed = getattr(settings, "TESTING", False)
+        ordering = ["-creado_en", "-id_requerimiento"]
+
+    def __str__(self) -> str:
+        return f"REQ-{self.pk} - {self.titulo}"

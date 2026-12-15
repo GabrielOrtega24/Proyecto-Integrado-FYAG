@@ -1,7 +1,7 @@
 import re
 from datetime import timedelta
 
-from django.db.models import F, Q, Sum
+from django.db.models import Q, Sum
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status
@@ -55,9 +55,16 @@ class ResumenOperacionalView(APIView):
             "activeWorks": Obra.objects.filter(estado_actual="EN_PROCESO").count(),
             "monthlyRevenue": caja["ingresos"],
             "monthlyCosts": caja["egresos"],
-            "lowStockCount": Articulo.objects.filter(
-                activo=True, stock_fisico__lte=F("stock_minimo_critico")
-            ).count(),
+            "lowStockCount": sum(
+                1
+                for articulo in Articulo.objects.filter(activo=True).only(
+                    "stock_fisico", "stock_comprometido", "stock_minimo_critico"
+                )
+                # KPI "Stock crítico": solo CRITICAL, igual que `criticalItems`
+                # del dashboard y el filtro `inventario/critico`. El estado LOW
+                # lo reporta aparte `stockTrafficLight.low` en /dashboard/alerts/.
+                if articulo.estado_stock == "CRITICAL"
+            ),
             "recentMovements": MovimientoInventarioSerializer(movimientos, many=True).data,
             "workProgress": [
                 {"name": nombre, "status": estado, "progress": None}

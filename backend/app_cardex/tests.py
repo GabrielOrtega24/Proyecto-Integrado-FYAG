@@ -156,6 +156,29 @@ class DespachoSeguroYSeguridadTests(TestCase):
         self.assertEqual(self._solicitar_despacho(otro_supervisor).status_code, 403)
         self.assertFalse(MovimientoCardex.objects.exists())
 
+    def test_despacho_libera_el_stock_comprometido(self):
+        self.articulo.stock_comprometido = Decimal("6.00")
+        self.articulo.save(update_fields=["stock_comprometido"])
+
+        ejecutar_despacho_seguro_a_obra(
+            usuario=self.bodeguero,
+            id_obra=self.obra_activa.id_obra,
+            id_articulo=self.articulo.id_articulo,
+            cantidad=Decimal("4.00"),
+        )
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.stock_fisico, Decimal("16.00"))
+        self.assertEqual(self.articulo.stock_comprometido, Decimal("2.00"))
+
+        ejecutar_despacho_seguro_a_obra(
+            usuario=self.bodeguero,
+            id_obra=self.obra_activa.id_obra,
+            id_articulo=self.articulo.id_articulo,
+            cantidad=Decimal("4.00"),
+        )
+        self.articulo.refresh_from_db()
+        self.assertEqual(self.articulo.stock_comprometido, Decimal("0.00"))
+
     def test_api_valida_articulo_obra_cantidad_y_stock_disponible(self):
         self.assertEqual(self._solicitar_despacho(self.bodeguero, id_articulo=9999).status_code, 404)
         self.assertEqual(self._solicitar_despacho(self.bodeguero, id_obra=9999).status_code, 404)

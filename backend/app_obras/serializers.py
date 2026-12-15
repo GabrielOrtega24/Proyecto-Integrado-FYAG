@@ -30,6 +30,7 @@ class ObraDesktopSerializer(serializers.ModelSerializer):
     code = serializers.CharField(source="codigo_obra")
     name = serializers.CharField(source="nombre_proyecto")
     client = serializers.CharField(source="cliente.razon_social")
+    clientId = serializers.IntegerField(source="cliente_id", read_only=True)
     serviceType = serializers.CharField(source="tipo_servicio")
     location = serializers.CharField(source="ubicacion_planta")
     status = serializers.CharField(source="estado_actual")
@@ -51,6 +52,7 @@ class ObraDesktopSerializer(serializers.ModelSerializer):
             "code",
             "name",
             "client",
+            "clientId",
             "serviceType",
             "location",
             "status",
@@ -94,7 +96,6 @@ class ObraDesktopSerializer(serializers.ModelSerializer):
 class ObraDetalleSerializer(ObraDesktopSerializer):
     """Ficha extendida de obra con indicador de requisitos de cierre (RN-07) y margen."""
 
-    clientId = serializers.IntegerField(source="cliente_id", read_only=True)
     supervisorId = serializers.IntegerField(source="supervisor_id", read_only=True)
     technicianId = serializers.IntegerField(source="tecnico_responsable_id", read_only=True, allow_null=True)
     createdAt = serializers.DateField(source="fecha_creacion", read_only=True)
@@ -106,7 +107,6 @@ class ObraDetalleSerializer(ObraDesktopSerializer):
 
     class Meta(ObraDesktopSerializer.Meta):
         fields = ObraDesktopSerializer.Meta.fields + [
-            "clientId",
             "supervisorId",
             "technicianId",
             "createdAt",

@@ -4,7 +4,7 @@ from django.db import connection
 from psycopg import errors
 from psycopg.rows import dict_row
 from rest_framework import serializers, status
-from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -15,6 +15,7 @@ from app_auth.permissions import (
     ROL_FINANZAS,
 )
 
+from .listado import pagina_compras, parametros_listado
 from .notas_credito import (
     confirmar_nota_credito,
     crear_nota_credito,
@@ -92,15 +93,21 @@ class NotaCreditoBaseView(APIView):
 
 class NotaCreditoView(NotaCreditoBaseView):
     def get(self, request):
+        termino, pagina, cantidad, paginado = parametros_listado(request)
         with connection.connection.cursor(row_factory=dict_row) as cursor:
-            notas = listar_notas_credito(cursor)
-        return Response(NotaCreditoResumenSerializer(notas, many=True).data)
+            notas = listar_notas_credito(cursor, termino=termino, limite=cantidad+paginado, offset=(pagina-1)*cantidad)
+        return Response(pagina_compras(NotaCreditoResumenSerializer(notas, many=True).data, pagina, cantidad, paginado))
 
     def post(self, request):
+        return self.guardar(request)
+
+    def guardar(self, request, id_nota=None):
         serializer = NotaCreditoBorradorSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            nota = crear_nota_credito(connection.connection, serializer.validated_data, request.user.pk)
+            nota = crear_nota_credito(connection.connection, serializer.validated_data, request.user.pk, id_nota=id_nota)
+        except LookupError as error:
+            raise NotFound(str(error)) from error
         except ValueError as error:
             raise ValidationError(str(error)) from error
         except PermissionError as error:
@@ -112,7 +119,31 @@ class NotaCreditoView(NotaCreditoBaseView):
                 {"detail": "Ya existe una nota de crédito con ese folio para el proveedor."},
                 status=status.HTTP_409_CONFLICT,
             )
-        return Response(NotaCreditoResumenSerializer(nota).data, status=status.HTTP_201_CREATED)
+        return Response(NotaCreditoResumenSerializer(nota).data, status=status.HTTP_200_OK if id_nota else status.HTTP_201_CREATED)
+
+
+class BorradorNotaDetalleView(NotaCreditoView):
+    http_method_names = ["get", "patch", "head", "options"]
+
+    def get(self, request, id_nota):
+        with connection.connection.cursor(row_factory=dict_row) as cursor:
+            cursor.execute("""
+                SELECT id_documento_referencia AS id_factura, folio_documento, fecha_emision, observaciones AS motivo
+                FROM documentos_compra WHERE id_documento_compra=%s AND tipo_doc='NOTA_CREDITO' AND estado_documento='BORRADOR'
+                """, (id_nota,))
+            nota = cursor.fetchone()
+            if not nota:
+                raise NotFound("No se encontró el borrador.")
+            cursor.execute("""
+                SELECT d.id_linea_factura, l.cantidad FROM lineas_compra AS l
+                JOIN devoluciones_nota_credito AS d ON d.id_linea_credito = l.id_linea_compra
+                WHERE l.id_documento_compra=%s ORDER BY l.id_linea_compra
+                """, (id_nota,))
+            nota["lineas"] = cursor.fetchall()
+        return Response(nota)
+
+    def patch(self, request, id_nota):
+        return self.guardar(request, id_nota)
 
 
 class LineasDevolviblesView(NotaCreditoBaseView):

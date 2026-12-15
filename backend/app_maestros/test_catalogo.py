@@ -65,6 +65,27 @@ class CatalogoBaseTests(TestCase):
 
 
 class ArticuloTests(CatalogoBaseTests):
+    def test_listado_expone_disponible_y_estado_de_stock(self):
+        """El frontend no recalcula el semáforo: el backend entrega la medida y el estado."""
+        Articulo.objects.create(
+            categoria=self.categoria,
+            codigo_sku="REP-RESERVADO",
+            nombre="Artículo reservado",
+            ubicacion_bodega="A-2",
+            stock_fisico=Decimal("10.00"),
+            stock_comprometido=Decimal("8.00"),
+            stock_minimo_critico=Decimal("5.00"),
+        )
+
+        respuesta = self.api.get(self.items)
+
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        filas = {fila["sku"]: fila for fila in respuesta.data}
+        self.assertEqual(Decimal(str(filas["REP-RESERVADO"]["stockDisponible"])), Decimal("2.00"))
+        self.assertEqual(filas["REP-RESERVADO"]["stockStatus"], "CRITICAL")
+        self.assertEqual(Decimal(str(filas["REP-001"]["stockDisponible"])), Decimal("10.00"))
+        self.assertEqual(filas["REP-001"]["stockStatus"], "OK")
+
     def test_edicion_de_ficha_no_reescribe_stock_desde_una_lectura_anterior(self):
         from .inventario import ArticuloInventarioSerializer
 

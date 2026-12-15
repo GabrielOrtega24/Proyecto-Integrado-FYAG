@@ -29,7 +29,8 @@ from app_presupuestos.finanzas_services import (
 logger = logging.getLogger("fyag.alertas")
 
 UMBRAL_AMARILLO_PCT = Decimal("80")
-FACTOR_STOCK_BAJO = Decimal("1.5")
+# La regla del semáforo de stock vive en el modelo; se conserva el nombre por compatibilidad.
+FACTOR_STOCK_BAJO = Articulo.FACTOR_STOCK_BAJO
 DIAS_POR_DEFECTO = 7
 DIAS_MAXIMO = 365
 
@@ -108,18 +109,17 @@ def semaforo_presupuesto() -> dict:
 
 
 def semaforo_stock() -> dict:
-    """Stock físico frente al mínimo crítico de cada artículo activo."""
+    """Stock disponible frente al mínimo crítico de cada artículo activo.
+
+    La clasificación vive en `Articulo.estado_stock` para que el semáforo y el
+    resumen del dashboard no puedan divergir.
+    """
     conteo = {"CRITICAL": 0, "LOW": 0, "OK": 0}
     items = []
     for articulo in Articulo.objects.filter(activo=True).order_by("codigo_sku"):
         fisico = _decimal(articulo.stock_fisico)
         minimo = _decimal(articulo.stock_minimo_critico)
-        if fisico <= minimo:
-            estado = "CRITICAL"
-        elif fisico <= minimo * FACTOR_STOCK_BAJO:
-            estado = "LOW"
-        else:
-            estado = "OK"
+        estado = articulo.estado_stock
         conteo[estado] += 1
         if estado != "OK":
             items.append(
@@ -127,6 +127,7 @@ def semaforo_stock() -> dict:
                     "sku": articulo.codigo_sku,
                     "name": articulo.nombre,
                     "stock": fisico,
+                    "available": _decimal(articulo.stock_disponible),
                     "minimumStock": minimo,
                     "status": estado,
                 }

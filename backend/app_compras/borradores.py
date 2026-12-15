@@ -4,7 +4,7 @@ from django.db import connection, transaction
 from psycopg.rows import dict_row
 
 from .descuentos import calcular_neto_compra, calcular_subtotal_linea
-from .guias import asociar_guias
+from .guias import asociar_guias, conciliacion_habilitada
 
 
 PESOS = Decimal("0.01")
@@ -85,7 +85,7 @@ def confirmacion_habilitada():
 
 # Guarda la compra y sus líneas en borrador, usando los totales calculados.
 @transaction.atomic
-def guardar_compra(datos, id_usuario):
+def guardar_compra(datos, id_usuario, *, id_documento=None, solo_propias=False):
     ids = {linea["id_articulo"] for linea in datos["lineas"]}
     with connection.cursor() as cursor:
         cursor.execute(
@@ -103,24 +103,49 @@ def guardar_compra(datos, id_usuario):
         if {fila[0] for fila in cursor.fetchall()} != ids:
             raise ValueError("Todos los artículos deben existir y estar activos.")
 
-        cursor.execute(
-            """
-            INSERT INTO documentos_compra (
-                id_proveedor, id_usuario_creador, tipo_doc, folio_documento,
-                fecha_emision, fecha_vencimiento, subtotal_neto, descuento_general_pct,
-                desc_pronto_pago_pct, monto_neto_final, monto_iva_total, monto_total
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-            RETURNING id_documento_compra
-            """,
-            (
-                datos["id_proveedor"], id_usuario, datos["tipo_doc"], datos["folio_documento"],
-                datos["fecha_emision"], datos.get("fecha_vencimiento"),
-                datos["subtotal_neto"], datos["descuento_general_pct"],
-                datos["desc_pronto_pago_pct"], datos["monto_neto_final"],
-                datos["monto_iva_total"], datos["monto_total"],
-            ),
-        )
-        id_documento = cursor.fetchone()[0]
+        if id_documento is None:
+            cursor.execute(
+                """
+                INSERT INTO documentos_compra (
+                    id_proveedor, id_usuario_creador, tipo_doc, folio_documento,
+                    fecha_emision, fecha_vencimiento, subtotal_neto, descuento_general_pct,
+                    desc_pronto_pago_pct, monto_neto_final, monto_iva_total, monto_total
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id_documento_compra
+                """,
+                (
+                    datos["id_proveedor"], id_usuario, datos["tipo_doc"], datos["folio_documento"],
+                    datos["fecha_emision"], datos.get("fecha_vencimiento"),
+                    datos["subtotal_neto"], datos["descuento_general_pct"],
+                    datos["desc_pronto_pago_pct"], datos["monto_neto_final"],
+                    datos["monto_iva_total"], datos["monto_total"],
+                ),
+            )
+            id_documento = cursor.fetchone()[0]
+        else:
+            cursor.execute(
+                """SELECT tipo_doc, estado_documento, id_usuario_creador FROM documentos_compra
+                   WHERE id_documento_compra = %s AND tipo_doc IN ('FACTURA', 'BOLETA', 'GUIA_DESPACHO') FOR UPDATE""",
+                (id_documento,),
+            )
+            actual = cursor.fetchone()
+            if not actual or (solo_propias and actual[2] != id_usuario):
+                raise LookupError("No se encontró el documento.")
+            if actual[1] != "BORRADOR" or actual[0] != datos["tipo_doc"]:
+                raise ValueError("Solo se puede editar un borrador y debe conservar su tipo.")
+            if conciliacion_habilitada(cursor):
+                cursor.execute("DELETE FROM facturas_guias_compra WHERE id_factura = %s", (id_documento,))
+            cursor.execute("DELETE FROM lineas_compra WHERE id_documento_compra = %s", (id_documento,))
+            cursor.execute(
+                """UPDATE documentos_compra SET id_proveedor=%s, folio_documento=%s,
+                   fecha_emision=%s, fecha_vencimiento=%s, subtotal_neto=%s, descuento_general_pct=%s,
+                   desc_pronto_pago_pct=%s, monto_neto_final=%s, monto_iva_total=%s, monto_total=%s
+                   WHERE id_documento_compra=%s""",
+                (datos["id_proveedor"], datos["folio_documento"], datos["fecha_emision"],
+                 datos.get("fecha_vencimiento"), datos["subtotal_neto"], datos["descuento_general_pct"],
+                 datos["desc_pronto_pago_pct"], datos["monto_neto_final"], datos["monto_iva_total"],
+                 datos["monto_total"], id_documento),
+            )
         cursor.executemany(
             """
             INSERT INTO lineas_compra (

@@ -18,7 +18,7 @@ from django.db import transaction
 from django.utils import timezone
 from PIL import Image, UnidentifiedImageError
 from rest_framework import serializers
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied
 
 from app_auditoria.services import registrar_bitacora_inmutable
 from app_auth.permissions import ROL_ADMIN_GENERAL, ROL_SUPERVISOR, ROL_TECNICO
@@ -26,8 +26,9 @@ from app_auth.validators import validar_rut_chileno
 from app_cardex.models import EgresoObra, MovimientoCardex
 from app_maestros.models import Articulo
 from app_obras.models import Obra
+from app_presupuestos.services import crear_presupuesto
 
-from .models import Checklist, ConsumoMaterial, Evidencia, HojaServicio
+from .models import Checklist, ConsumoMaterial, Evidencia, HojaServicio, RequerimientoTerreno
 
 
 MAX_FOTO_WEBP_BYTES = 300 * 1024  # RNF-03: fotografías comprimidas < 300 KB
@@ -87,6 +88,7 @@ def _registrar_consumo_en_terreno(
             cantidad_utilizada=cantidad,
             alerta_discrepancia_stock=True,
             observacion_discrepancia=observacion,
+            estado_discrepancia="PENDIENTE",
         )
         registrar_bitacora_inmutable(
             usuario=usuario,
@@ -105,13 +107,41 @@ def _registrar_consumo_en_terreno(
         )
         return consumo
 
-    stock_anterior = articulo.stock_fisico
-    nuevo_stock = (stock_anterior - cantidad).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    costo_pmp = (cantidad * articulo.costo_promedio_pmp).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    valor_lista = (cantidad * articulo.precio_lista).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    _aplicar_consumo(
+        articulo=articulo, obra=obra, usuario=usuario, hoja=hoja, cantidad=cantidad
+    )
+
+    return ConsumoMaterial.objects.create(
+        hoja_servicio=hoja,
+        articulo=articulo,
+        cantidad_utilizada=cantidad,
+        alerta_discrepancia_stock=False,
+    )
+
+
+def _aplicar_consumo(
+    *, articulo, obra, usuario, hoja, cantidad
+) -> MovimientoCardex:
+    """Rebaja el stock a PMP, imputa el costo a la obra y deja el egreso trazado."""
+    cantidad = cantidad.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    nuevo_stock = (articulo.stock_fisico - cantidad).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    costo_pmp = (cantidad * articulo.costo_promedio_pmp).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+    valor_lista = (cantidad * articulo.precio_lista).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
 
     articulo.stock_fisico = nuevo_stock
-    articulo.save(update_fields=["stock_fisico"])
+    articulo.stock_comprometido = max(
+        Decimal("0.00"),
+        (articulo.stock_comprometido - cantidad).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        ),
+    )
+    articulo.save(update_fields=["stock_fisico", "stock_comprometido"])
 
     obra.costo_acumulado_real = (obra.costo_acumulado_real + costo_pmp).quantize(
         Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -139,13 +169,113 @@ def _registrar_consumo_en_terreno(
         valor_imputado_lista=valor_lista,
         receptor_nombre=usuario.nombre_completo,
     )
+    return movimiento
 
-    return ConsumoMaterial.objects.create(
-        hoja_servicio=hoja,
-        articulo=articulo,
-        cantidad_utilizada=cantidad,
-        alerta_discrepancia_stock=False,
+
+class DiscrepanciaYaResuelta(APIException):
+    status_code = 409
+    default_detail = "La discrepancia ya fue resuelta."
+    default_code = "discrepancia_ya_resuelta"
+
+
+@transaction.atomic
+def resolver_discrepancia(
+    *,
+    consumo_id: int,
+    usuario,
+    accion: str,
+    motivo: str,
+    ip_origen: Optional[str] = None,
+) -> ConsumoMaterial:
+    """Cierra una discrepancia RN-19 con una decisión trazable de Bodega.
+
+    `REGISTRAR_CONSUMO` confirma que el material salió: descuenta stock, imputa el
+    costo a la obra y genera el egreso. `RECHAZAR` cierra el reporte sin tocar el
+    inventario. En ambos casos queda motivo, responsable y bitácora inmutable.
+    """
+    motivo_limpio = (motivo or "").strip()
+    if len(motivo_limpio) < 5:
+        raise serializers.ValidationError(
+            {"motivo": "Explica el motivo de la resolución (mínimo 5 caracteres)."}
+        )
+    motivo_limpio = motivo_limpio[:200]
+
+    try:
+        consumo = (
+            ConsumoMaterial.objects.select_for_update()
+            .select_related("articulo", "hoja_servicio__obra")
+            .get(pk=consumo_id)
+        )
+    except ConsumoMaterial.DoesNotExist as error:
+        raise NotFound("La discrepancia no existe.") from error
+
+    if not consumo.alerta_discrepancia_stock:
+        raise serializers.ValidationError(
+            {"detail": "El consumo no registra una discrepancia de stock."}
+        )
+    if consumo.estado_discrepancia != "PENDIENTE":
+        raise DiscrepanciaYaResuelta(
+            f"La discrepancia ya fue resuelta como {consumo.estado_discrepancia}."
+        )
+
+    estado_anterior = consumo.estado_discrepancia
+    movimiento = None
+    if accion == "REGISTRAR_CONSUMO":
+        articulo = Articulo.objects.select_for_update().get(pk=consumo.articulo_id)
+        disponible = articulo.stock_disponible
+        if disponible < consumo.cantidad_utilizada:
+            raise serializers.ValidationError(
+                {
+                    "detail": (
+                        f"RN-17: stock insuficiente para {articulo.codigo_sku}. "
+                        f"Disponible: {disponible}; reportado: {consumo.cantidad_utilizada}."
+                    )
+                }
+            )
+        movimiento = _aplicar_consumo(
+            articulo=articulo,
+            obra=consumo.hoja_servicio.obra,
+            usuario=usuario,
+            hoja=consumo.hoja_servicio,
+            cantidad=consumo.cantidad_utilizada,
+        )
+        consumo.estado_discrepancia = "REGULARIZADA"
+    elif accion == "RECHAZAR":
+        consumo.estado_discrepancia = "RECHAZADA"
+    else:
+        raise serializers.ValidationError({"accion": "Acción no válida."})
+
+    consumo.movimiento_resolucion = movimiento
+    consumo.usuario_resolucion = usuario
+    consumo.fecha_resolucion = timezone.now()
+    consumo.motivo_resolucion = motivo_limpio
+    consumo.save(
+        update_fields=[
+            "estado_discrepancia",
+            "movimiento_resolucion",
+            "usuario_resolucion",
+            "fecha_resolucion",
+            "motivo_resolucion",
+        ]
     )
+
+    registrar_bitacora_inmutable(
+        usuario=usuario,
+        entidad_afectada="consumos_material",
+        id_registro_afectado=consumo.pk,
+        accion="RESOLVER_DISCREPANCIA_RN19",
+        motivo=motivo_limpio,
+        valor_anterior={"estado_discrepancia": estado_anterior},
+        valor_nuevo={
+            "estado_discrepancia": consumo.estado_discrepancia,
+            "accion": accion,
+            "sku": consumo.articulo.codigo_sku,
+            "cantidad": str(consumo.cantidad_utilizada),
+            "id_movimiento": movimiento.pk if movimiento else None,
+        },
+        ip_origen=ip_origen,
+    )
+    return consumo
 
 
 @transaction.atomic
@@ -389,3 +519,195 @@ def adjuntar_evidencia_hoja(
         ip_origen=ip_origen,
     )
     return evidencia
+
+
+# ---------------------------------------------------------------------------
+# Requerimientos de terreno → cotización
+# ---------------------------------------------------------------------------
+
+
+class RequerimientoYaResuelto(APIException):
+    status_code = 409
+    default_detail = "El requerimiento ya fue resuelto."
+    default_code = "requerimiento_ya_resuelto"
+
+
+@transaction.atomic
+def crear_requerimiento(
+    *, usuario, datos: dict, ip_origen: Optional[str] = None
+) -> RequerimientoTerreno:
+    """Registra una necesidad detectada en terreno.
+
+    Un técnico solo puede levantarla sobre una obra que tenga asignada; el resto
+    de los perfiles habilitados puede hacerlo sobre cualquier cliente.
+    """
+    obra = datos.get("obra")
+    if (
+        obra is not None
+        and usuario.rol.nombre_rol == ROL_TECNICO
+        and obra.tecnico_responsable_id != usuario.pk
+    ):
+        raise PermissionDenied(
+            "Solo puede levantar requerimientos de sus obras asignadas."
+        )
+
+    requerimiento = RequerimientoTerreno.objects.create(
+        cliente=datos["cliente"],
+        obra=obra,
+        solicitante=usuario,
+        titulo=datos["titulo"],
+        descripcion=datos["descripcion"],
+        prioridad=datos.get("prioridad") or "MEDIA",
+        monto_estimado=datos.get("monto_estimado"),
+    )
+
+    registrar_bitacora_inmutable(
+        usuario=usuario,
+        entidad_afectada="requerimientos_terreno",
+        id_registro_afectado=requerimiento.pk,
+        accion="CREAR_REQUERIMIENTO_TERRENO",
+        valor_nuevo={
+            "cliente": requerimiento.cliente.razon_social,
+            "obra": obra.codigo_obra if obra else None,
+            "titulo": requerimiento.titulo,
+            "prioridad": requerimiento.prioridad,
+            "monto_estimado": (
+                str(requerimiento.monto_estimado)
+                if requerimiento.monto_estimado is not None
+                else None
+            ),
+        },
+        motivo="Levantamiento de requerimiento en terreno",
+        ip_origen=ip_origen,
+    )
+    return requerimiento
+
+
+@transaction.atomic
+def cotizar_requerimiento(
+    *,
+    requerimiento_id: int,
+    usuario,
+    datos: dict,
+    ip_origen: Optional[str] = None,
+) -> RequerimientoTerreno:
+    """Convierte el levantamiento en un presupuesto comercial en BORRADOR."""
+    try:
+        requerimiento = (
+            RequerimientoTerreno.objects.select_for_update()
+            .select_related("cliente")
+            .get(pk=requerimiento_id)
+        )
+    except RequerimientoTerreno.DoesNotExist as error:
+        raise NotFound("El requerimiento no existe.") from error
+
+    if requerimiento.estado != "PENDIENTE":
+        raise RequerimientoYaResuelto(
+            f"El requerimiento ya fue resuelto como {requerimiento.estado}."
+        )
+
+    observaciones = (datos.get("observaciones") or "").strip()
+    contexto = (
+        f"Origen: requerimiento de terreno #{requerimiento.pk} "
+        f"({requerimiento.titulo}). {requerimiento.descripcion}"
+    )
+    presupuesto = crear_presupuesto(
+        usuario=usuario,
+        datos_validados={
+            "cliente": requerimiento.cliente,
+            "monto_estimado_neto": datos["monto_estimado_neto"],
+            "margen_esperado_pct": datos.get("margen_esperado_pct") or Decimal("0.00"),
+            "observaciones": f"{observaciones} {contexto}".strip()[:500],
+        },
+        ip_origen=ip_origen,
+    )
+
+    estado_anterior = requerimiento.estado
+    requerimiento.presupuesto = presupuesto
+    requerimiento.estado = "COTIZADO"
+    requerimiento.usuario_resolucion = usuario
+    requerimiento.fecha_resolucion = timezone.now()
+    requerimiento.motivo_resolucion = (
+        f"Convertido en {presupuesto.codigo_presupuesto}"
+    )[:200]
+    requerimiento.save(
+        update_fields=[
+            "presupuesto",
+            "estado",
+            "usuario_resolucion",
+            "fecha_resolucion",
+            "motivo_resolucion",
+        ]
+    )
+
+    registrar_bitacora_inmutable(
+        usuario=usuario,
+        entidad_afectada="requerimientos_terreno",
+        id_registro_afectado=requerimiento.pk,
+        accion="COTIZAR_REQUERIMIENTO_TERRENO",
+        valor_anterior={"estado": estado_anterior},
+        valor_nuevo={
+            "estado": requerimiento.estado,
+            "id_presupuesto": presupuesto.pk,
+            "codigo_presupuesto": presupuesto.codigo_presupuesto,
+        },
+        motivo=requerimiento.motivo_resolucion,
+        ip_origen=ip_origen,
+    )
+    return requerimiento
+
+
+@transaction.atomic
+def rechazar_requerimiento(
+    *,
+    requerimiento_id: int,
+    usuario,
+    motivo: str,
+    ip_origen: Optional[str] = None,
+) -> RequerimientoTerreno:
+    """Cierra el levantamiento sin cotizar, dejando el motivo registrado."""
+    motivo_limpio = (motivo or "").strip()
+    if len(motivo_limpio) < 5:
+        raise serializers.ValidationError(
+            {"motivo": "Explica el motivo del rechazo (mínimo 5 caracteres)."}
+        )
+    motivo_limpio = motivo_limpio[:200]
+
+    try:
+        requerimiento = RequerimientoTerreno.objects.select_for_update().get(
+            pk=requerimiento_id
+        )
+    except RequerimientoTerreno.DoesNotExist as error:
+        raise NotFound("El requerimiento no existe.") from error
+
+    if requerimiento.estado != "PENDIENTE":
+        raise RequerimientoYaResuelto(
+            f"El requerimiento ya fue resuelto como {requerimiento.estado}."
+        )
+
+    estado_anterior = requerimiento.estado
+    requerimiento.estado = "RECHAZADO"
+    requerimiento.usuario_resolucion = usuario
+    requerimiento.fecha_resolucion = timezone.now()
+    requerimiento.motivo_resolucion = motivo_limpio
+    requerimiento.save(
+        update_fields=[
+            "estado",
+            "usuario_resolucion",
+            "fecha_resolucion",
+            "motivo_resolucion",
+        ]
+    )
+
+    registrar_bitacora_inmutable(
+        usuario=usuario,
+        entidad_afectada="requerimientos_terreno",
+        id_registro_afectado=requerimiento.pk,
+        accion="RECHAZAR_REQUERIMIENTO_TERRENO",
+        valor_anterior={"estado": estado_anterior},
+        valor_nuevo={"estado": requerimiento.estado},
+        motivo=motivo_limpio,
+        ip_origen=ip_origen,
+    )
+    return requerimiento
+
