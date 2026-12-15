@@ -60,7 +60,7 @@ set "PGCLIENTENCODING=UTF8"
 psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U fyag_local -d fyag_local -W -f database/01_schema_ddl.sql -f database/02_seed_data.sql -f database/04_actualizar_historial_compras.sql -f database/05_notas_credito.sql -f database/06_conciliar_guias.sql -f database/07_fechas_obra.sql -f database/08_discrepancias_rn19.sql -f database/09_requerimientos_terreno.sql -f database/10_horas_hojas.sql -f database/11_firma_seed_verificable.sql
 ```
 
-Los parches `08` a `11` son idempotentes y se pueden volver a ejecutar sin duplicar datos. En una base ya cargada antes de este cambio, aplica al menos `database/11_firma_seed_verificable.sql` para que el comprobante de la hoja 1 del seed se genere correctamente.
+Los parches `08` a `11` son idempotentes y se pueden volver a ejecutar sin duplicar datos. El parche `11` normaliza en bases ya cargadas la firma de la hoja 1 del seed; el backend también reconoce la fila sintética original, por lo que aplicarlo es opcional para que el comprobante se genere.
 
 Si tu instancia usa otro puerto o base, reemplaza el valor correspondiente también en la URL de Django.
 

@@ -36,7 +36,11 @@ logger = logging.getLogger("fyag.correo")
 # Firma de ejemplo incluida con el seed (hoja 1 de OB-2026-038). Se usa como
 # respaldo solo si la clave coincide y el archivo no está en el almacenamiento;
 # el hash SHA-256 de la base se sigue verificando igual que con cualquier firma.
-FIRMA_SEED_CLAVES = frozenset({"obras/2026/OB-2026-038/firma_cliente.png"})
+FIRMA_SEED_CLAVE = "obras/2026/OB-2026-038/firma_cliente.png"
+FIRMA_SEED_CLAVES = frozenset({FIRMA_SEED_CLAVE})
+FIRMA_SEED_HASH = "f6368b6881d419d9f07d768b30f63c647d1cf75982a84116dfd9c1e6e0d293e9"
+FIRMA_SEED_URI_LEGACY = "s3://fyag-evidencias/" + FIRMA_SEED_CLAVE
+FIRMA_SEED_HASH_LEGACY = "9f8e7d6c5b4a3210fedcba98765432100123456789abcdef0123456789abcdef"
 FIRMA_SEED_RUTA = Path(__file__).resolve().parent / "seed_assets" / "firma_cliente.png"
 
 
@@ -63,7 +67,13 @@ def generar_comprobante_pdf(
         raise ValidationError({"detail": "La hoja de servicio aún no tiene firma del cliente."})
     try:
         referencia = firma.s3_object_key_uri
-        if referencia.startswith("s3://"):
+        hash_esperado = firma.hash_sha256_integridad.lower()
+        if referencia == FIRMA_SEED_URI_LEGACY and hash_esperado == FIRMA_SEED_HASH_LEGACY:
+            # Fila sintética del seed anterior a la firma empaquetada: se verifica
+            # contra el PNG incluido, sin requerir un UPDATE manual en la base.
+            referencia = FIRMA_SEED_CLAVE
+            hash_esperado = FIRMA_SEED_HASH
+        elif referencia.startswith("s3://"):
             uri = urlsplit(referencia)
             if not settings.EVIDENCIAS_S3_BUCKET or uri.netloc != settings.EVIDENCIAS_S3_BUCKET:
                 raise ValueError("La firma no pertenece al bucket configurado.")
@@ -83,7 +93,7 @@ def generar_comprobante_pdf(
         raise ValidationError(
             {"detail": "No se pudo verificar el archivo de firma de la hoja."},
         ) from error
-    if hash_firma != firma.hash_sha256_integridad.lower():
+    if hash_firma != hash_esperado:
         raise ValidationError({"detail": "El archivo de firma no coincide con su registro."})
 
     estilos = getSampleStyleSheet()

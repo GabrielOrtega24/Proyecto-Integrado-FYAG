@@ -273,6 +273,22 @@ class ComprobanteVerificacionTests(TestCase):
         self.assertEqual(respuesta.status_code, 400)
         self.assertIn("no coincide", str(respuesta.data))
 
+    def test_firma_seed_legacy_sintetica_se_verifica_con_png_empaquetado(self):
+        from . import comprobante
+
+        Evidencia.objects.create(
+            hoja_servicio=self.hoja,
+            tipo_evidencia="FIRMA_PNG",
+            s3_object_key_uri=comprobante.FIRMA_SEED_URI_LEGACY,
+            hash_sha256_integridad=comprobante.FIRMA_SEED_HASH_LEGACY,
+            peso_kb=42,
+            firmante_nombre="Felipe Lagos",
+            firmante_rut="19234567-7",
+        )
+        respuesta = self._get(self.hoja, self.admin)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.content.startswith(b"%PDF"))
+
     def test_pdf_markup_escapado_no_rompe(self):
         self.obra.nombre_proyecto = "<b>X</b> & Cia <i>"
         self.obra.save(update_fields=["nombre_proyecto"])
