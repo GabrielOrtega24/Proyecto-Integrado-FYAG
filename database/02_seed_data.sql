@@ -165,7 +165,7 @@ INSERT INTO consumos_material (id_hoja_servicio, id_articulo, cantidad_utilizada
 
 INSERT INTO evidencias (id_evidencia, id_hoja_servicio, tipo_evidencia, s3_object_key_uri, hash_sha256_integridad, peso_kb, firmante_nombre, firmante_rut) VALUES
 (DEFAULT, 1, 'FOTO_WEBP', 's3://fyag-evidencias/obras/2026/OB-2026-038/compresor_01.webp', 'a3f5c8d9e1b204769182736455aabbccddeeff00112233445566778899aabbcc', 238, NULL, NULL),
-(DEFAULT, 1, 'FIRMA_PNG', 's3://fyag-evidencias/obras/2026/OB-2026-038/firma_cliente.png',  '9f8e7d6c5b4a3210fedcba98765432100123456789abcdef0123456789abcdef',  42, 'Felipe Lagos', '19234567-7');
+(DEFAULT, 1, 'FIRMA_PNG', 'obras/2026/OB-2026-038/firma_cliente.png',          'f6368b6881d419d9f07d768b30f63c647d1cf75982a84116dfd9c1e6e0d293e9',   3, 'Felipe Lagos', '19234567-7');
 
 INSERT INTO checklists (id_hoja_servicio, tipo_equipo_frigorifico, respuestas_botones_json, aprobado_operativo) VALUES
 (1, 'COMPRESOR_TORNILLO_MYCOM_NH3', '{

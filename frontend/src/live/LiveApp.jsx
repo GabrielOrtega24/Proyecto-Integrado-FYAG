@@ -19,6 +19,7 @@ import CardexOperations from "./CardexOperations";
 import FieldPage from "./FieldPage";
 import WorkDetail from "./WorkDetail";
 import "./live.css";
+import "./components.css";
 
 const access = {
  A: "resumen alertas obras hojas inventario cardex cuadraturas incidencias compras solicitudes presupuestos finanzas maestros reportes bitacora usuarios",

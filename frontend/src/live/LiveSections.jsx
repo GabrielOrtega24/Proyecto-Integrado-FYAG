@@ -131,7 +131,7 @@ function Budgets({r}){
   ["Folio","codigo_presupuesto"],["Cliente","cliente_razon_social"],["Neto",x=>money(x.monto_estimado_neto)],["Estado","estado"]
  ]} action={x=><div className="flex gap-2 flex-wrap">
   {canWrite&&x.estado==="BORRADOR"&&<><B onClick={()=>setAction({type:"edit",row:x})}>Editar</B><B onClick={()=>setAction({type:"emit",row:x})}>Emitir</B></>}
-  {r==="A"&&x.estado==="EMITIDO"&&<B onClick={()=>setAction({type:"resolve",row:x})}>Resolver</B>}
+  {r==="A"&&x.estado==="PENDIENTE"&&<B onClick={()=>setAction({type:"resolve",row:x})}>Resolver</B>}
  </div>}/>}</Load>
  {action&&<Mutation title={{new:"Nuevo presupuesto",edit:"Editar presupuesto",emit:"Emitir presupuesto",resolve:"Resolver presupuesto"}[action.type]}
   fields={action.type==="emit"?[]:action.type==="resolve"?[["estado","Decisión","select",[["APROBADO","Aprobar"],["RECHAZADO","Rechazar"]]],["motivo","Motivo"]]:[
@@ -195,8 +195,14 @@ function Sheets(){
   columns={[["Folio","id_hoja_servicio"],["Obra",x=>x.obra_codigo??x.id_obra],["Técnico","tecnico_nombre"],["Horas","horas_hombre_registradas"]]}
   action={x=><B onClick={()=>{setError("");setSelected(x.id_hoja_servicio);}}>Consultar</B>}/>}</Load>
  {selected!=null&&<Dialog drawer title={"Hoja "+selected} close={()=>setSelected(null)}>
-  <Load result={detail}>{row=><Detail items={Object.entries(row).filter(([,v])=>v==null||typeof v!=="object").map(([k,v])=>[k.replaceAll("_"," "),v])}/>}</Load>
-  {error&&<p role="alert">{error}</p>}<B onClick={()=>api.downloadFieldReceipt(selected).catch(e=>setError(errorText(e)))}>Descargar comprobante</B>
+  <Load result={detail}>{row=>{
+   const firmada=(row.evidencias??[]).some(item=>item.tipo_evidencia==="FIRMA_PNG");
+   return <><Detail items={Object.entries(row).filter(([,v])=>v==null||typeof v!=="object").map(([k,v])=>[k.replaceAll("_"," "),v])}/>
+    {firmada
+     ?<B onClick={()=>api.downloadFieldReceipt(selected).catch(e=>setError(errorText(e)))}>Descargar comprobante</B>
+     :<p className="detail-note">La hoja aún no tiene firma del cliente; el comprobante se habilita cuando el cliente firme.</p>}</>;
+  }}</Load>
+  {error&&<p role="alert">{error}</p>}
  </Dialog>}</>;
 }
 function Audit(){

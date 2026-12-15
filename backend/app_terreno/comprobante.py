@@ -8,6 +8,7 @@ correo nunca debe impedir que la firma quede registrada.
 
 import logging
 from io import BytesIO
+from pathlib import Path
 from urllib.parse import urlsplit
 from xml.sax.saxutils import escape
 
@@ -31,6 +32,12 @@ from .models import Evidencia, HojaServicio
 from .services import validar_archivo_evidencia
 
 logger = logging.getLogger("fyag.correo")
+
+# Firma de ejemplo incluida con el seed (hoja 1 de OB-2026-038). Se usa como
+# respaldo solo si la clave coincide y el archivo no está en el almacenamiento;
+# el hash SHA-256 de la base se sigue verificando igual que con cualquier firma.
+FIRMA_SEED_CLAVES = frozenset({"obras/2026/OB-2026-038/firma_cliente.png"})
+FIRMA_SEED_RUTA = Path(__file__).resolve().parent / "seed_assets" / "firma_cliente.png"
 
 
 def _t(valor) -> str:
@@ -61,9 +68,16 @@ def generar_comprobante_pdf(
             if not settings.EVIDENCIAS_S3_BUCKET or uri.netloc != settings.EVIDENCIAS_S3_BUCKET:
                 raise ValueError("La firma no pertenece al bucket configurado.")
             referencia = uri.path.lstrip("/")
-        with default_storage.open(referencia, "rb") as archivo:
+        if referencia in FIRMA_SEED_CLAVES:
+            try:
+                archivo_firma = default_storage.open(referencia, "rb")
+            except Exception:
+                archivo_firma = FIRMA_SEED_RUTA.open("rb")
+        else:
+            archivo_firma = default_storage.open(referencia, "rb")
+        with archivo_firma as archivo:
             datos_firma, hash_firma, _ = validar_archivo_evidencia(archivo, "FIRMA_PNG")
-            ancho_px, alto_px = ImageReader(BytesIO(datos_firma)).getSize()
+        ancho_px, alto_px = ImageReader(BytesIO(datos_firma)).getSize()
     except Exception as error:
         logger.warning("No se pudo leer la firma de la hoja %s", hoja.pk, exc_info=True)
         raise ValidationError(

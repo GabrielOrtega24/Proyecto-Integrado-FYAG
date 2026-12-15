@@ -249,6 +249,30 @@ class ComprobanteVerificacionTests(TestCase):
         self.assertEqual(respuesta.status_code, 400)
         self.assertIn("no coincide", str(respuesta.data))
 
+    def test_firma_seed_empaquetada_valida_hash_y_emite_pdf(self):
+        import hashlib
+        from . import comprobante
+
+        contenido = comprobante.FIRMA_SEED_RUTA.read_bytes()
+        evidencia = Evidencia.objects.create(
+            hoja_servicio=self.hoja,
+            tipo_evidencia="FIRMA_PNG",
+            s3_object_key_uri="obras/2026/OB-2026-038/firma_cliente.png",
+            hash_sha256_integridad=hashlib.sha256(contenido).hexdigest(),
+            peso_kb=3,
+            firmante_nombre="Felipe Lagos",
+            firmante_rut="19234567-7",
+        )
+        respuesta = self._get(self.hoja, self.admin)
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.content.startswith(b"%PDF"))
+
+        evidencia.hash_sha256_integridad = "b" * 64
+        evidencia.save(update_fields=["hash_sha256_integridad"])
+        respuesta = self._get(self.hoja, self.admin)
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("no coincide", str(respuesta.data))
+
     def test_pdf_markup_escapado_no_rompe(self):
         self.obra.nombre_proyecto = "<b>X</b> & Cia <i>"
         self.obra.save(update_fields=["nombre_proyecto"])

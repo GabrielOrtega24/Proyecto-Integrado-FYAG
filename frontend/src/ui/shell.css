@@ -122,8 +122,8 @@ dialog.drawer:has(.railnav){left:0;right:auto;width:min(320px,92vw);border-radiu
  .fieldapp .mobilehead .brand{min-width:0}
  .fieldapp .mobilehead .roleflag{margin-right:6px}
  .fieldapp .profilebox>.btn{font-size:14px}
- .fieldapp>footer{gap:4px;padding-inline:6px}
- .fieldapp>footer button{min-width:0;overflow-wrap:anywhere;padding-inline:2px}
+ .fieldapp>footer{gap:2px;padding-inline:4px}
+ .fieldapp>footer button{min-width:0;overflow-wrap:normal;white-space:nowrap;padding-inline:0;font-size:11.5px;letter-spacing:-.15px}
 }
 @media(max-width:420px){
  .deskhead .mobileflag{display:none}
