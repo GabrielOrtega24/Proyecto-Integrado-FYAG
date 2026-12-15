@@ -1,86 +1,92 @@
-# FYAG M05 | Maestros y administración de usuarios
+# Frontend web y PWA — FYAG
 
-Frontend basado en el paquete FYAG M05. Se conservan la portada pública, el acceso centrado, la cabecera y los temas aprobados.
+Aplicación SPA en **React 18.3 + Vite 8.4** para la plataforma integrada de Frío y Agroindustria SpA (FYAG). Incluye portada pública, inicio de sesión contra Django y la aplicación conectada por rol (Administrador General, Finanzas, Bodega, Supervisor, Técnico de Terreno y Perfil Consulta), con PWA de terreno para el técnico.
 
-## Probar la propuesta
+La guía general del proyecto (arquitectura, base de datos, instalación local, despliegue y pruebas) está en el [README principal](../README.md).
 
-Abre FYAG-M05.html en Chrome o Edge. En Iniciar sesión usa el selector de perfiles de demostración. Para un recorrido completo, elige Administrador General. Desde Directorio puedes gestionar clientes, proveedores y contactos. Desde Bodega entra a Mantención de catálogo. Usuarios contiene la consulta de roles y permisos.
+## Requisitos
 
-El HTML persiste únicamente los registros de M05 en el almacenamiento local de ese navegador. Usa información ficticia. La demostración valida la contraseña temporal como parte del formulario y la descarta. Los datos simulados de los otros módulos, incluido el stock operativo de la V2, mantienen su propio estado.
+- Node.js 20+ y npm.
+- Backend Django levantado en `http://127.0.0.1:8000` (para desarrollo local) o la URL pública de Render.
 
-## Contratos revisados
-
-Se verificó develop en GitHub en el commit 7b7ea03. La copia local origin/develop seguía en 050498d. La revisión de rutas, permisos, serializadores y reglas de escritura se contrastó con los archivos publicados.
-
-| Área | Ruta bajo /api/v1 | Operaciones y permisos |
-|---|---|---|
-| Clientes y proveedores | maestros/clientes/ y maestros/proveedores/ | Listar, crear, consultar por ID y PATCH. Administración General y Finanzas. |
-| Contactos | maestros/contactos/ | Administración General y Finanzas. Un contacto pertenece a un cliente o proveedor. La relación es permanente y solo puede haber un principal activo por entidad. |
-| Artículos y categorías | inventory/items/ e inventory/categories/ | Lectura para Administración General, Bodega, Finanzas y Supervisión. Escritura para Administración General y Bodega. El campo stock es de solo lectura. |
-| Usuarios | auth/usuarios/ | Administración General. RUT se envía en alta. Estado y rol son editables con las restricciones del servidor. |
-| Roles | auth/roles/ | Consulta de descripción y permisos para Administración General. |
-| Sesión | auth/login/ y auth/me/ | La conexión de prueba usa una cuenta Django del mismo rol que el perfil seleccionado. |
-
-Las rutas de lista del catálogo devuelven activos. La vista conectada incluye consulta por ID para recuperar fichas inactivas y reactivarlas, sin ampliar el contrato. El servidor declara el campo de imagen, pero su validación rechaza cargas. Por eso el mantenimiento excluye archivos de imagen.
-
-## Archivos
-
-| Archivo | Cambio |
-|---|---|
-| src/features/maestros/Masters.jsx | Listados, búsqueda, filtros, ficha, formularios, confirmación de estado, roles y conexión local. Reutiliza Head, Tabs, Panel, Data, Detail y Dialog. |
-| src/features/maestros/contracts.mjs | Rutas, campos, permisos de presentación, validación y datos ficticios. Reutiliza el validador de RUT. |
-| src/features/maestros/service.mjs | Persistencia en navegador y adaptador de lectura, POST y PATCH para Django. |
-| src/features/maestros/masters.css | Estilos propios con los tokens de Fase I. |
-| src/main.jsx, src/features/Lists.jsx, src/features/Actions.jsx y src/ui/Shell.jsx | Vinculan Directorio, Usuarios y Mantención de catálogo desde la navegación aprobada. |
-| vite.config.js y empaquetar.mjs | Proxy opcional para Django local y salida portátil de revisión. |
-| tests/m05.cjs y tests/m05-contract.test.mjs | Recorridos de navegador y comprobaciones de permisos y contrato. |
-
-## Estado de las pruebas
-
-- Chrome con datos ficticios. Alta de clientes, proveedores, contactos, artículos, categorías y usuarios. Consulta de roles, edición de cliente, recarga, inactivación y reactivación de cliente y artículo. El stock inicial del artículo quedó en cero.
-- Perfil Consulta. Sin acceso a los maestros ni acciones de edición. Se comprobó también el rechazo en la capa de servicio. Finanzas pudo consultar catálogo sin editarlo.
-- Validación. El RUT inválido mostró el error y mantuvo la razón social capturada.
-- Contrato en pruebas de Node. El adaptador envía PATCH al recurso por ID y vuelve a consultar la ficha. El payload de edición de artículo excluye stock. Estas pruebas simulan la respuesta HTTP.
-- Pendiente. Validar en Django con una base aislada. El entorno no tenía Django o DRF y la descarga de dependencias falló por DNS. No se verificaron los JWT, las migraciones ni la escritura real en base de datos.
-
-## Ejecutar con Django local
-
-Se usa una instalación de prueba de Django con los registros ficticios del equipo. El adaptador reutiliza los endpoints existentes. El token de acceso se conserva en memoria mientras está abierta la sección. Si expira o se cambia de sección, se puede conectar de nuevo. El HTML portátil trabaja en modo de demostración.
-
-Con Node y las dependencias del paquete instaladas, iniciar Vite desde la copia mediante PowerShell.
+## Ejecución local
 
 ```powershell
-$env:FYAG_M05_DJANGO='http://127.0.0.1:8000'
-npm run dev -- --mode offline
+cd frontend
+npm install
+npm run dev
 ```
 
-Abre el servidor de Vite, elige un perfil de demostración y entra al recurso. Usa Conectar Django y las credenciales ficticias del entorno. Para la prueba portátil compila con npm run build:offline y npm run portable. La compilación de Tailwind queda fuera de la comprobación de este entorno.
-## Ejecutar el frontend conectado
-
-Inicia Django con la base local de pruebas y verifica que /api/v1/health/ responda con database_connected: true. Después arranca el frontend en su carpeta.
-
-    npm run dev
-
-El proxy utiliza http://127.0.0.1:8000 por defecto. El inicio de sesión principal autentica contra Django y Maestros comparte esa misma sesión. El frontend compilado debe servirse junto a /api/v1 o configurarse antes de compilar con VITE_API_BASE_URL.
-
-FYAG-M05.html conserva la demostración portátil original (congelada). El build actual es npm run build y siempre monta la app conectada a Django; el modo demo que generaba la app vieja con datos inventados quedó bloqueado.
-
-El backend actual carece de una ruta para registrar y cotizar requerimientos levantados en terreno. Las compras usan las operaciones de creación y confirmación disponibles. La API de documentos de compra carece de una ruta para editar borradores existentes.
-
-## Selector para la presentación local
-
-En la base de prueba con las cuentas del seed, inicia Django con DEBUG y la
-variable FYAG_PRESENTATION_ENABLED=1. En PowerShell, define ambas variables
-antes de arrancar Django o el script de arranque local:
+Abre `http://localhost:5173`. En desarrollo, Vite hace proxy de `/api/v1` hacia `http://127.0.0.1:8000` por defecto. Para apuntar a otra instancia local puedes definir `FYAG_M05_DJANGO` antes de iniciar:
 
 ```powershell
-$env:DEBUG='true'
-$env:FYAG_PRESENTATION_ENABLED='1'
+$env:FYAG_M05_DJANGO = "http://127.0.0.1:8000"
+npm run dev
 ```
 
-En el frontend conectado, inicia sesión una vez como Administración General.
-Abre el menú de la cuenta, elige **Cambiar perfil** y selecciona una cuenta
-de prueba. Cada perfil conserva sus permisos reales. Para terminar, usa
-**Volver a Administración General** o cierra sesión. La recarga vuelve a
-la sesión principal. El selector solo se habilita en un entorno de prueba
-con la configuración anterior.
+## Build de producción
+
+```powershell
+$env:VITE_API_BASE_URL = "https://proyecto-integrado-fyag.onrender.com/api/v1"
+npm run build
+```
+
+El build queda en `dist/` y siempre monta la aplicación conectada a Django (la compilación del modo demo antiguo con datos ficticios está bloqueada en `vite.config.js`). En Vercel se configura `VITE_API_BASE_URL` con la URL de la API de Render y el directorio de salida `dist`. Si frontend y API comparten dominio, usa `VITE_API_BASE_URL=/api/v1` con el rewrite correspondiente hacia Render.
+
+- Aplicación publicada: https://proyecto-integrado-fyag.vercel.app
+- API publicada: https://proyecto-integrado-fyag.onrender.com/api/v1/
+
+## Cuentas de demostración
+
+Contraseña para todas: `Fyag2026!`.
+
+| Rol | RUT | Vista inicial |
+| :--- | :--- | :--- |
+| Administrador General | `11111111-1` | Resumen operativo |
+| Administrativo y Finanzas | `12345678-5` | Finanzas |
+| Administrador de Bodega | `13456789-9` | Inventario (Bodega) |
+| Supervisor de Obras | `14567890-0` | Obras |
+| Técnico de Terreno (PWA) | `15678901-1` | Trabajo en terreno |
+| Perfil Consulta | `16789012-1` | Bitácora (Auditoría) |
+
+El botón «Seleccionar perfiles (Modo demostración)» del login abre una maqueta histórica con datos ficticios en memoria; no es la aplicación conectada ni debe usarse para evaluar el sistema.
+
+## Autenticación y sesión
+
+- El login envía RUT y contraseña a `POST /api/v1/auth/login/`; la sesión usa JWT (`access` + `refresh`) guardado en `sessionStorage`, por lo que cada pestaña mantiene su propia sesión.
+- Al cerrar sesión se limpian los tokens de la pestaña.
+- En producción, `DEBUG=False` oculta el selector de cambio de perfil para presentaciones.
+
+## Estructura principal
+
+```text
+src/
+  main.jsx               Entrada React; monta la app conectada (LiveApp)
+  live/                  Aplicación conectada a Django
+    LiveApp.jsx          Shell, navegación por rol y carga de datos
+    FieldPage.tsx        PWA del Técnico de Terreno (checklist, firma, cola offline)
+    LiveSections.jsx     Presupuestos, Finanzas, Cuadraturas, Reportes, Hojas,
+                         Bitácora, Discrepancias y Requerimientos
+    PurchasesPage.tsx    Compras: borradores, confirmación y notas de crédito
+    CardexOperations.tsx Kardex: despachos, movimientos especiales y reversas
+    WorkDetail.tsx       Ficha de obra, hojas, despachos, edición y estados
+    components.css       Estilos de los componentes conectados
+    services/            API REST, autenticación y almacenamiento offline (IndexedDB)
+    types.ts             Tipos de la API y del dominio
+  features/              Portada pública, login, maestros y componentes base
+  ui/                    Componentes, tokens de diseño y estilos globales
+```
+
+La PWA del Técnico se apoya en `IndexedDB` (`src/live/services/offlineReports.ts`) para guardar partes pendientes, borradores y la cola de sincronización. No hay Service Worker: sin conexión funciona con la pestaña ya abierta y sincroniza al volver la red; recargar o abrir la app desde cero sin conexión falla.
+
+## Pruebas
+
+```powershell
+cd frontend
+npm test
+npm run build
+```
+
+Referencia de la entrega: **20 tests OK** y build correcto.
+
+Los archivos `FYAG-M05.html`, `empaquetar.mjs`, `npm run build:offline`, `npm run portable` y `npm run test:browser` corresponden a la maqueta histórica M05 y no forman parte del flujo conectado de entrega.
