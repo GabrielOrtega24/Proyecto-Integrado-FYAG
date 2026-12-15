@@ -6,10 +6,11 @@ rangos de fecha inclusivos, el filtro por SKU y la consistencia del conteo de
 hojas de servicio entre secciones.
 """
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from io import BytesIO
 
+from django.utils import timezone
 from openpyxl import load_workbook
 
 from app_obras.models import Obra
@@ -146,9 +147,7 @@ class FiltrosYResumenTests(ReportesBaseTests):
     def test_fechas_inclusivas_operativo_y_mermas(self):
         self.obra.fecha_creacion = date(2026, 1, 10)
         self.obra.save(update_fields=["fecha_creacion"])
-        self.inventario.fecha_cierre = self.inventario.fecha_cierre.replace(
-            year=2026, month=1, day=20
-        )
+        self.inventario.fecha_cierre = timezone.make_aware(datetime(2026, 1, 20, 12, 0))
         self.inventario.save(update_fields=["fecha_cierre"])
         self.client.force_authenticate(user=self.admin)
         mismo_dia = self.client.get(
@@ -163,6 +162,20 @@ class FiltrosYResumenTests(ReportesBaseTests):
         self.assertIn("REP-01", _flat_xlsx(merma_dia.content))
         merma_fuera = self.client.get(url("mermas", format="xlsx", desde="2026-01-21"))
         self.assertNotIn("REP-01", _flat_xlsx(merma_fuera.content))
+
+    def test_mermas_filtra_por_dia_local_en_cambio_de_dia_utc(self):
+        """23:30 en Santiago del 20-ene es 02:30 UTC del 21-ene: cuenta en el 20 local."""
+        self.inventario.fecha_cierre = timezone.make_aware(datetime(2026, 1, 20, 23, 30))
+        self.inventario.save(update_fields=["fecha_cierre"])
+        self.client.force_authenticate(user=self.admin)
+        dia_local = self.client.get(
+            url("mermas", format="xlsx", desde="2026-01-20", hasta="2026-01-20")
+        )
+        self.assertIn("REP-01", _flat_xlsx(dia_local.content))
+        dia_utc = self.client.get(
+            url("mermas", format="xlsx", desde="2026-01-21", hasta="2026-01-21")
+        )
+        self.assertNotIn("REP-01", _flat_xlsx(dia_utc.content))
 
     def test_mermas_filtra_por_sku(self):
         self.client.force_authenticate(user=self.admin)
