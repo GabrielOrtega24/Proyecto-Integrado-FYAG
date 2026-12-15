@@ -108,7 +108,7 @@
             "value": "Bearer {{admin_token}}"
           }
         ],
-        "url": "{{base_url}}/api/v1/inventory/articles/"
+        "url": "{{base_url}}/api/v1/inventory/items/"
       },
       "event": [
         {

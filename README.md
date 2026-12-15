@@ -53,12 +53,14 @@ CREATE DATABASE fyag_local OWNER fyag_local ENCODING 'UTF8' TEMPLATE template0;
 \q
 ```
 
-Vuelve a CMD y carga el esquema, los datos de ejemplo y la actualización del historial, en ese orden.
+Vuelve a CMD y carga el esquema, los datos de ejemplo y todos los parches SQL (de `04` a `10`) en ese orden.
 
 ```bat
 set "PGCLIENTENCODING=UTF8"
-psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U fyag_local -d fyag_local -W -f database/01_schema_ddl.sql -f database/02_seed_data.sql -f database/04_actualizar_historial_compras.sql -f database/05_notas_credito.sql -f database/06_conciliar_guias.sql -f database/07_fechas_obra.sql
+psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -U fyag_local -d fyag_local -W -f database/01_schema_ddl.sql -f database/02_seed_data.sql -f database/04_actualizar_historial_compras.sql -f database/05_notas_credito.sql -f database/06_conciliar_guias.sql -f database/07_fechas_obra.sql -f database/08_discrepancias_rn19.sql -f database/09_requerimientos_terreno.sql -f database/10_horas_hojas.sql
 ```
+
+Los parches `08` a `10` son idempotentes y se pueden volver a ejecutar sin duplicar datos.
 
 Si tu instancia usa otro puerto o base, reemplaza el valor correspondiente también en la URL de Django.
 
@@ -126,4 +128,4 @@ set "ALLOWED_HOSTS=localhost,127.0.0.1,testserver"
 
 ## Backend en el entorno compartido
 
-- Ejecuta los scripts de actualización SQL de Compras (`04`, `05` y `06`) sobre la base compartida según su versión y luego `python manage.py migrate --noinput` desde `backend`. Las migraciones agregan la clave de idempotencia a las tablas de pagos existentes.
+- Ejecuta los scripts de actualización SQL pendientes (`04` a `10`: compras, fechas de obra, discrepancias RN-19, requerimientos de terreno y horas respaldadas por hojas) sobre la base compartida según su versión y luego `python manage.py migrate --noinput` desde `backend`. Los parches desde `04` son idempotentes y se pueden volver a ejecutar. Las migraciones agregan la clave de idempotencia a las tablas de pagos existentes.
