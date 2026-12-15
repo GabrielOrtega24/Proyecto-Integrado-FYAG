@@ -24,8 +24,8 @@ import './ui/tokens.css'
 
 const plan=rows.map((w,i)=>({...w,hours:[24,40,18,12,0,0,5,0][i],hasCosts:!!w.cost,
  hasDispatches:[0,1,2,3,6].includes(i),materialValue:[420000,105000,320000,80000,0,0,120000,0][i]}))
-function App(){
- const [r,role]=useState('A'),[path,route]=useState('home'),[modal,show]=useState(null)
+function App({initialRole,onExit}){
+ const [r,role]=useState(initialRole || 'A'),[path,route]=useState(initialRole ? home(initialRole) : 'home'),[modal,show]=useState(null)
  const [overlay,layer]=useState(''),[toast,say]=useState(''),[ask,confirm]=useState(null)
  const [works,setWorks]=useState(plan),[queue,setQueue]=useState([]),[offline,setOffline]=useState(false)
  const [quotes,setQuotes]=useState([]),[documents,setDocuments]=useState(initialDocuments)
@@ -62,7 +62,7 @@ function App(){
  const alerts=[...works.filter(w=>active(w)&&w.budget>0&&w.cost>w.budget).map(w=>['triangle-alert','red','Presupuesto excedido',w.name+' | '+spent(w.cost,w.budget),'obras/'+w.id,'Obras']),...makeAlerts(stockList).slice(1)]
  const markRead=id=>read(s=>[...new Set([...s,r+id])])
  const notifications=alerts.map(([, ,title,detail,to],i)=>({title,detail,to,id:to,date:['13 dic | 10:45','13 dic | 09:20','12 dic | 17:03'][i]||'12 dic',read:reads.includes(r+to)}))
- const ctx={r,page,sub,list,go,back,open,notify,guard,selectRoles,command,works,setWorks,queue,setQueue,offline,setOffline,quotes,setQuotes,documents,setDocuments,stockList,movements,count,setCount,pastCounts,adjusted,setAdjusted,alerts,notifications,markRead,onRead:markRead}
+ const ctx={signOut:onExit ? ()=>safe(onExit) : undefined,r,page,sub,list,go,back,open,notify,guard,selectRoles,command,works,setWorks,queue,setQueue,offline,setOffline,quotes,setQuotes,documents,setDocuments,stockList,movements,count,setCount,pastCounts,adjusted,setAdjusted,alerts,notifications,markRead,onRead:markRead}
  useEffect(()=>{if(toast){const id=setTimeout(()=>say(''),4800);return ()=>clearTimeout(id)}},[toast])
  useEffect(()=>{
   const keys=e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!pub&&r!=='T'&&!overlay&&!modal&&!document.querySelector('dialog[open]')){e.preventDefault();command()}}
@@ -112,4 +112,4 @@ function App(){
  <div role="status" aria-live="polite">{toast&&<button className="toast" onClick={()=>say('')}><Meta>{toast}</Meta> ×</button>}</div>
  </div>
 }
-createRoot(document.getElementById('root')).render(<ThemeProvider>{import.meta.env.VITE_FYAG_M05_API ? <LiveApp/> : <App/>}</ThemeProvider>)
+createRoot(document.getElementById('root')).render(<ThemeProvider>{import.meta.env.VITE_FYAG_M05_API ? <LiveApp Demo={App}/> : <App/>}</ThemeProvider>)

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { B, Badge, Data, Detail, Dialog, Empty, Head, Notice, Panel } from "../ui/base";
-import { Frame, nameFor } from "../ui/Shell";
+import { Frame, Roles, nameFor } from "../ui/Shell";
 import { ViewScope, clearViews } from "../ui/ViewState";
 import { Public } from "../features/Public";
 import { Masters } from "../features/maestros/Masters";
@@ -42,7 +42,8 @@ const stockLevels = {
 };
 const message = error => error?.message || "No se pudo completar la operación.";
 
-export default function LiveApp() {
+export default function LiveApp({Demo}) {
+ const [demoRole,setDemoRole] = useState(null);
  const [path,setPath] = useState("home");
  const [user,setUser] = useState(null);
  const [restoring,setRestoring] = useState(Boolean(getAccessToken()));
@@ -183,7 +184,15 @@ export default function LiveApp() {
    window.addEventListener("keydown",handler);return ()=>window.removeEventListener("keydown",handler);
  },[r]);
  if(restoring)return <main><Notice>Verificando sesión.</Notice></main>;
- if(!r)return <Public page={page==="login"?"login":"home"} go={setPath} login={login} live />;
+ if(!r && demoRole)return <Demo initialRole={demoRole} onExit={()=>{
+   clearViews();setDemoRole(null);setPath("login");
+ }}/>;
+ if(!r)return <>
+   <Public page={page==="login"?"login":"home"} go={setPath} login={login} live selectRoles={()=>show("demo")}/>
+   {dialog==="demo"&&<Roles close={()=>show("")} choose={role=>{
+     clearViews();show("");setDemoRole(role);
+   }}/>}
+ </>;
  const list=data.works.map(w=>({...w,cost:w.actualCost,tech:w.assignedTo}));
  const alerts=data.items.flatMap(item=>{
   const level=stockLevels[item.stockStatus];

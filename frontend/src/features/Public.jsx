@@ -257,7 +257,7 @@ function SignIn({go,selectRoles,login,live=false}) {
           {errors.pass&&<p role="alert" id="fy-pass-msg">{errors.pass}</p>}
           <button type="submit" className="fy-action" disabled={busy}>{busy?"Verificando…":"Ingresar"} <I n="arrow-right"/></button>
         </form>
-        {!live&&<button type="button" className="fy-roles" onClick={selectRoles}><I n="users-round"/>Seleccionar perfiles (Modo demostración)</button>}
+        {selectRoles&&<button type="button" className="fy-roles" onClick={selectRoles}><I n="users-round"/>Seleccionar perfiles (Modo demostración)</button>}
         <button className="fy-home" onClick={()=>go('home')}><I n="arrow-left" s={16}/>Volver al inicio</button>
       </div>
     </section>
